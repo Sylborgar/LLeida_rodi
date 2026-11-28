@@ -1,1 +1,15 @@
-/data/
+# Datos (fotos de clientes, vídeos): no se suben. Sí la estructura y las etiquetas (ground truth).
+/data/*
+!/data/README.md
+!/data/wheels/
+/data/wheels/*
+!/data/wheels/labels/
+
+# Secretos
+.env
+
+# Python / Jupyter
+__pycache__/
+*.egg-info/
+.ipynb_checkpoints/
+.venv/
