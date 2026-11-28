@@ -1,0 +1,42 @@
+{
+    "Davanter esquerre": {
+        "Amplada": 205,
+        "Perfil": 55,
+        "Construcció": "R",
+        "Llanta": 16,
+        "Index": 91,
+        "Velocitat_max": "V",
+        "Data": 3423,
+        "taquitos": 8
+    },
+    "Davanter dret": {
+        "Amplada": 205,
+        "Perfil": 55,
+        "Construcció": "R",
+        "Llanta": 16,
+        "Index": 91,
+        "Velocitat_max": "V",
+        "Data": 3423,
+        "taquitos": 3.5
+    },
+    "Posterior esquerre": {
+        "Amplada": 205,
+        "Perfil": 55,
+        "Construcció": "R",
+        "Llanta": 16,
+        "Index": 91,
+        "Velocitat_max": "V",
+        "Data": 3423,
+        "taquitos": 2.7
+    },
+    "Posterior dret": {
+        "Amplada": 205,
+        "Perfil": 55,
+        "Construcció": "R",
+        "Llanta": 16,
+        "Index": 91,
+        "Velocitat_max": "V",
+        "Data": 3423,
+        "taquitos": 0.9
+    }
+}

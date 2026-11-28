@@ -1,0 +1,26 @@
+[project]
+name = "lleida-rodi"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "opencv-python",
+    "pillow",
+    "pydantic>=2",
+    "python-dotenv",
+    "google-genai>=1.30",
+    "fastapi",
+    "uvicorn",
+    "python-multipart",
+    "rapidfuzz",
+]
+
+[project.optional-dependencies]
+notebook = ["jupyterlab", "ipykernel", "matplotlib", "pandas"]
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

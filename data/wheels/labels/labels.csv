@@ -1,0 +1,8 @@
+foto,rol,neumatico_id,foto_valida,motivo_no_valida,rotacion,marca,modelo,medida,indice_carga,velocidad,dot,dot_semana,dot_anio,verificado,notas
+WhatsApp Image 2026-11-28 at 13.27.55.jpeg,medida,A,si,,270,,EfficientGrip Performance 2,205/55R16,94,W,,,,no,Marca no visible (modelo de Goodyear). También: DO NOT MOUNT ON 16.5 INCH RIM. En vertical 94W parece 94V
+WhatsApp Image 2026-11-28 at 13.27.56.jpeg,dot,A,si,,180,,,,,,DOT 1A50F WX1R 2125,21,2025,no,¿Mismo neumático que 13.27.55? 0 y no O: el DOT no usa G I O Q S Z
+WhatsApp Image 2026-11-28 at 15.19.38 (1).jpeg,medida,B,si,,90,,,205/55R16,91,V,,,,no,Marca no visible
+WhatsApp Image 2026-11-28 at 15.19.38.jpeg,medida,B,si,,0,,,205/55R16,,,,,,no,¿Mismo neumático que 15.19.38 (1)? Índice no visible. También: NEVER EXCEED 275kPa (40 P.S.I.)
+WhatsApp Image 2026-11-28 at 15.38.40.jpeg,dot,B,si,,90,,,,,,DOT 1UA 6KF0FF 1624,16,2024,no,Bloque central dudoso (6KF0FF): revisar. Texto de abajo arriba. También: OUTSIDE y medida 205/... cortada arriba
+WhatsApp Image 2026-11-28 at 15.53.30.jpeg,rueda,B,si,,0,NEXEN,N'blue S,,,,,,,no,Neumático suelto sin llanta (radio_llanta = talón). Medida ilegible a 1600x1200: Gemini lee 205/65R15 pero es 205/55R16 (fotos 15.19.38). Error de lectura del modelo
+c962eb7c-41f8-45a9-b17d-85da533e43e2.jpg,estado,,,,,,,,,,,,,no,Banda de rodadura (dibujo/desgaste): no es del flanco. Mover a wheels/condition/
