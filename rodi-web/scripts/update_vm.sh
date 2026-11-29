@@ -75,6 +75,5 @@ systemctl restart rodi-api
 sleep 5
 systemctl is-active rodi-api
 curl -s -o /dev/null -w "GET /guias          -> HTTP %{http_code}\n" http://127.0.0.1:8000/guias
-curl -s -o /dev/null -w "GET /damage/sessions -> HTTP %{http_code}\n" http://127.0.0.1:8000/damage/sessions
 curl -s -o /dev/null -w "GET /estado/         -> HTTP %{http_code}\n" http://127.0.0.1:8000/estado/
 echo "Si algo falla: journalctl -u rodi-api -n 80 --no-pager"

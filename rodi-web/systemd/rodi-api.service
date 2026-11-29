@@ -5,8 +5,6 @@ After=network.target
 [Service]
 WorkingDirectory=/opt/lleida_rodi
 EnvironmentFile=/opt/lleida_rodi/.env
-# Ultralytics (daños vídeo 360°) guarda sus ajustes aquí: www-data no tiene HOME escribible
-Environment=YOLO_CONFIG_DIR=/opt/lleida_rodi/data/.ultralytics
 ExecStart=/opt/lleida_rodi/.venv/bin/uvicorn api.main:app --app-dir src --host 127.0.0.1 --port 8000 --root-path /api --workers 2
 Restart=always
 User=www-data
