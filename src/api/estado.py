@@ -122,6 +122,9 @@ def _run_silueta(captura: str, pos: str, est: dict, flanco: dict) -> dict:
             except Exception:                               # noqa: BLE001 - imágenes de apoyo: no paran la ficha
                 log.exception("imagen %s", nombre)
                 hecho = False
+            if not hecho and nombre == "estado_heatmap.png":
+                # sin muescas medidas no hay escala en mm: mapa RELATIVO del relieve (notebook 03)
+                hecho = _heatmap_relieve(foto, out / nombre)
             if not hecho:
                 (out / nombre).unlink(missing_ok=True)
     r["section_width_used"] = ancho
@@ -129,6 +132,54 @@ def _run_silueta(captura: str, pos: str, est: dict, flanco: dict) -> dict:
     r["foto"] = foto.name
     est["silueta"] = r
     return est
+
+
+def _heatmap_relieve(foto: Path, path: Path) -> bool:
+    """Mapa ORIENTATIVO del relieve sin mm (fallback cuando no hay muescas medidas):
+    relieve local de la goma normalizado por filas (patron A/CENTRO/B), texto minimo."""
+    img = cv2.imread(str(foto))
+    if img is None:
+        return False
+    H, W = img.shape[:2]
+    gris = cv2.GaussianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (0, 0), 3)
+    _, m = cv2.threshold(gris, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    if n <= 1:
+        return False
+    tire = lab == (1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA])))
+    k = max(15, int(0.035 * W))
+    tire = cv2.erode(tire.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
+    if int(tire.sum()) < 5000:
+        return False
+    d = cv2.normalize(gris.astype(np.float32), None, 0, 1, cv2.NORM_MINMAX)
+    hp = np.zeros_like(d)
+    xs = np.linspace(-1, 1, W)
+    for y in range(H):
+        row = tire[y]
+        if int(row.sum()) < 20:
+            continue
+        c = np.polyfit(xs[row], d[y, row], 4)
+        hp[y, row] = d[y, row] - np.polyval(c, xs[row])
+    hp = (hp - cv2.GaussianBlur(hp, (0, 0), max(3.0, W / 60))) * tire
+    sg = max(6.0, W / 25)
+    tw = cv2.GaussianBlur(tire.astype(np.float32), (0, 0), sg)
+    amp = np.sqrt(cv2.GaussianBlur(hp * hp, (0, 0), sg) / np.maximum(tw, 1e-3))
+    v = amp[tire]
+    if v.size < 100:
+        return False
+    lo, hi = np.percentile(v, 5), np.percentile(v, 95)
+    t = np.clip((amp - lo) / max(1e-6, hi - lo), 0, 1)
+    stops = [(0.0, (60, 60, 230)), (0.5, (0, 215, 245)), (1.0, (80, 175, 40))]
+    col = np.stack([np.interp(t, [a for a, _ in stops], [c[k] for _, c in stops]) for k in range(3)], -1)
+    out = img.astype(np.float32)
+    a = 0.45 * tire[..., None]
+    out = (out * (1 - a) + col * a).astype(np.uint8)
+    f = max(0.6, W / 1400)
+    cv2.rectangle(out, (0, 0), (W, int(40 * f)), (20, 20, 20), -1)
+    cv2.putText(out, "Mapa orientativo del relieve (sin mm): rojo = menos marcado, verde = mas",
+                (10, int(28 * f)), cv2.FONT_HERSHEY_SIMPLEX, 0.7 * f, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.imwrite(str(path), out)
+    return True
 
 
 def _mask_guia(img_path: Path) -> dict | None:
