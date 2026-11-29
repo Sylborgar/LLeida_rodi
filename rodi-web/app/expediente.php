@@ -156,6 +156,18 @@ if (!is_null($conn) && $id > 0) {
         $stmt->bind_param('i', $id);
         $stmt->execute();
         $numInformes = (int)$stmt->get_result()->fetch_assoc()['total'];
+        // Ultimo informe generado (habilita Visualizar / Descargar)
+        $archivoInforme = null;
+        $stmt = $conn->prepare('SELECT jsons FROM informe WHERE id_expediente = ? ORDER BY id DESC LIMIT 1');
+        $stmt->bind_param('i', $id);
+        $stmt->execute();
+        if ($filaInf = $stmt->get_result()->fetch_assoc()) {
+            $metaInf = json_decode((string)$filaInf['jsons'], true);
+            $nombreInf = basename((string)($metaInf['archivo'] ?? ''));
+            if ($nombreInf !== '' && is_file(__DIR__ . '/informes/' . $nombreInf)) {
+                $archivoInforme = 'informes/' . $nombreInf;
+            }
+        }
         $stmt->close();
     }
     $conn->close();
@@ -569,6 +581,17 @@ $codigo = $exp ? 'EXP-' . sprintf('%04d', $exp['id']) : '';
     <?php endif; ?>
 
     <!-- ================== INFORME ================== -->
+    <?php if (($_GET['informe'] ?? '') === 'generado'): ?>
+    <div class="tarjeta" style="border-left:5px solid #30a46c; padding:10px 14px; margin-bottom:12px;">
+        <p style="margin:0;"><i class="fa-solid fa-circle-check" style="color:#30a46c"></i>
+        Informe generado correctamente. Ya puedes visualizarlo o descargarlo.</p>
+    </div>
+    <?php elseif (($_GET['informe'] ?? '') === 'error'): ?>
+    <div class="tarjeta" style="border-left:5px solid #e5484d; padding:10px 14px; margin-bottom:12px;">
+        <p style="margin:0;"><i class="fa-solid fa-triangle-exclamation" style="color:#e5484d"></i>
+        No se pudo generar el informe. Intentalo de nuevo en unos segundos.</p>
+    </div>
+    <?php endif; ?>
     <h2 class="seccion-titulo">Informe (<?= $numInformes ?>)</h2>
     <div class="tarjeta informe-caja">
         <p class="informe-texto">
@@ -577,18 +600,27 @@ $codigo = $exp ? 'EXP-' . sprintf('%04d', $exp['id']) : '';
             los daños detectados, listo para compartir con el cliente.
         </p>
         <div class="botones-fila">
-            <button type="button" class="boton-principal boton-informe" disabled
-                    title="Disponible próximamente">
+            <a class="boton-principal" style="text-decoration:none"
+               href="informe_accion.php?exp=<?= (int)$exp['id'] ?>&amp;accion=generar">
                 <i class="fa-solid fa-wand-magic-sparkles"></i> Generar informe
-            </button>
-            <button type="button" class="boton-secundario" disabled
-                    title="Disponible próximamente">
+            </a>
+            <?php if ($archivoInforme !== null): ?>
+            <a class="boton-secundario" style="text-decoration:none" target="_blank" rel="noopener"
+               href="informe_accion.php?exp=<?= (int)$exp['id'] ?>&amp;accion=ver">
+                <i class="fa-solid fa-eye"></i> Visualizar
+            </a>
+            <a class="boton-secundario" style="text-decoration:none"
+               href="informe_accion.php?exp=<?= (int)$exp['id'] ?>&amp;accion=descargar">
+                <i class="fa-solid fa-download"></i> Descargar
+            </a>
+            <?php else: ?>
+            <button type="button" class="boton-secundario" disabled title="Genera primero el informe">
                 <i class="fa-solid fa-eye"></i> Visualizar
             </button>
-            <button type="button" class="boton-secundario" disabled
-                    title="Disponible próximamente">
+            <button type="button" class="boton-secundario" disabled title="Genera primero el informe">
                 <i class="fa-solid fa-download"></i> Descargar
             </button>
+            <?php endif; ?>
         </div>
     </div>
 
