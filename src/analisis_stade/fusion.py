@@ -103,6 +103,21 @@ def silueta_summary(sil: dict | None, scale_rel: float) -> dict | None:
     if dmin is not None and unc is not None:
         out["unc"] = round(math.sqrt(unc ** 2 + (scale_rel * dmin) ** 2), 2)  # + error de escala del ancho
         out["usable"] = (sil.get("confidence") or 0) >= 0.3
+
+    # Sin ranuras medidas pero con perfil de la corona: estimacion por el punto mas
+    # profundo del perfil (tolerancia alta de demo; marcar para revision).
+    if not out["usable"]:
+        # el analisis guarda el perfil como "profile" (la API lo traduce a "perfil" para la ui)
+        prof = sil.get("profile") or sil.get("perfil") or {}
+        prof_ys = prof.get("depth_mm") or []
+        if len(prof_ys) >= 30:
+            ys = sorted(prof_ys)
+            out["min_mm"] = round(ys[-1], 2)          # muesca mas profunda = menos dibujo
+            out["unc"] = round(max(0.5, (ys[-1] - ys[len(ys) // 2]) * 0.5), 2)
+            out["usable"] = True
+            out["estimado_por_perfil"] = True
+            out["warnings"] = ["sin muescas aisladas: estimacion por el perfil de la corona (vision clasica); validar con profundimetro"]
+    out["warnings"] = out.get("warnings", [])[:2]     # ui: menos texto saturado
     return out
 
 

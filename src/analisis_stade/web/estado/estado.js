@@ -51,7 +51,7 @@ function perfilSVG(p, ranuras) {
     add("line", { x1: ml, x2: W - mr, y1: Y(v), y2: Y(v), stroke: "#5a5b5b", "stroke-width": 0.5 });
     add("text", { x: ml - 6, y: Y(v) + 4, "text-anchor": "end", fill: "#b1b0b0", "font-size": 11 }, v);
   }
-  for (const [v, col, t] of [[1.6, COLOR.ilegal, "mín. legal 1,6"], [2.2, COLOR.cambiar, "cambiar 2,2"], [4, COLOR.planificar, "planificar 4"]]) {
+  for (const [v, col, t] of [[1.6, COLOR.ilegal, "mín. legal 1,6"], [3, COLOR.planificar, "recomendado 3"]]) {
     add("line", { x1: ml, x2: W - mr, y1: Y(v), y2: Y(v), stroke: col, "stroke-width": 1.2, "stroke-dasharray": "6 4" });
     add("text", { x: W - mr - 2, y: Y(v) - 3, "text-anchor": "end", fill: col, "font-size": 10.5 }, t);
   }
