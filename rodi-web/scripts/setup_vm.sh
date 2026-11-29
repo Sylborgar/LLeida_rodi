@@ -101,8 +101,8 @@ php -l "$WEB_DIR/expediente.php" >/dev/null && echo "PHP OK"
 banner "8/8 LISTO"
 cat <<RESUMEN
 Web:       https://$(hostname -I | awk '{print $1}')/login.php   (acepta el certificado autofirmado)
-Login:     admin / rodi2026
-MySQL app: user / asdf1234   (BD rodi_motor)
+Login:     credenciales demo (cambialas tras la instalacion)
+MySQL app: credenciales en config_local.php (BD rodi_motor)
 API:       systemctl status rodi-api   ·  claves en $API_DIR/.env
 Healthcheck: /healthcheck.php
 

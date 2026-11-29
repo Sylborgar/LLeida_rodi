@@ -72,7 +72,7 @@ clona la API, aplica el parche y deja el servicio `rodi-api` activo.
 1. **Paquetes**: `apache2 libapache2-mod-php php php-mysql php-mbstring mysql-server
    libgl1 libglib2.0-0 git python3-venv rsync`
 2. **Base de datos**: `sudo mysql < sql/rodi_motor.sql`
-   (crea BD `rodi_motor`, 10 tablas, técnico demo y usuario de app `user`/`asdf1234`)
+   (crea BD `rodi_motor`, 10 tablas, técnico demo y usuario de app (credenciales en `config_local.php`, fuera del repo))
 3. **Web**: copia `app/` a `/var/www/html` (mantén `assets/`)
 4. **Apache**: activa `rewrite headers proxy proxy_http ssl`; instala `apache/*.conf`
    en `sites-available`, genera certificado autofirmado (SAN con tus IPs), `a2ensite`,
@@ -105,8 +105,8 @@ El script hace esto:
 
 | Dónde | Usuario | Contraseña |
 |---|---|---|
-| Login web | `admin` | `rodi2026` (hash bcrypt en la BD) |
-| MySQL (app) | `user` | `asdf1234` |
+| Login web | credenciales demo (cámbialas tras la demo) | hash bcrypt en la BD |
+| MySQL (app) | en `config_local.php` | no está en el repo |
 
 Técnico demo adicional en `usuarios.php` según lo que se haya creado en las pruebas.
 

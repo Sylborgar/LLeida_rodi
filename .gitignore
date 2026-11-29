@@ -18,3 +18,6 @@ __pycache__/
 /models/
 # Fotos de muestra del visor 3D (coches de clientes, matrículas): solo en local
 /src/damage_360/web/viewer3d/sample/
+
+# Credenciales locales de la web (nunca en el repo)
+rodi-web/app/config_local.php

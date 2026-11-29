@@ -1,0 +1,5 @@
+<?php
+// Copia este fichero como config_local.php (NO se sube al repo) y pon tus valores.
+define('DB_USER', 'user');
+define('DB_PASS', 'CAMBIA_ESTA_CLAVE');
+?>

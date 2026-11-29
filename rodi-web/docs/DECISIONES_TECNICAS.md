@@ -67,6 +67,6 @@ los móviles. Para producción: autenticación real en la API o red interna/mTLS
 
 ## 8. Contraseñas y credenciales de demo
 
-`admin`/`rodi2026` (bcrypt en BD) y MySQL `user`/`asdf1234` son credenciales de
+Las credenciales demo de la web (bcrypt en BD) y las de MySQL (en `config_local.php`, fuera del repo) son credenciales de
 laboratorio documentadas en el README para que cualquiera reproduzca el sistema.
 En producción: cambiarlas y usar HTTPS con certificado real.

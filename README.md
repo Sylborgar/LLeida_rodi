@@ -34,7 +34,7 @@ API FastAPI (:8000, systemd rodi-api) ──► Gemini + modelos locales (YOLO26
 
 ## Cómo usar la web (flujo completo)
 
-1. **Entrar** en `https://IP-del-servidor/` y hacer login (demo: `admin` / `rodi2026`).
+1. **Entrar** en `https://IP-del-servidor/` y hacer login con las credenciales demo creadas en el despliegue (cámbialas tras la demo).
 2. **Nuevo expediente**: datos del cliente (nombre, correo) y del vehículo (modelo, matrícula). Se crea con número `EXP-XXXX`.
 3. **Abrir la cámara** desde el expediente y hacer las fotos de cada rueda con la guía en pantalla:
    - `rueda` — rueda completa de frente.

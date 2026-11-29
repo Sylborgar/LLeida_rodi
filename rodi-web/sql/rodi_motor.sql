@@ -185,14 +185,14 @@ VALUES (1, 'La base de datos rodi_motor funciona correctamente');
 
 -- ------------------------------------------------------------
 -- Técnico de prueba para el panel de login
---   usuario: admin    contraseña: rodi2026  (guardada como hash)
+--   usuario: admin    contraseña: credencial demo (guardada como hash - cambiala tras la demo)
 -- ------------------------------------------------------------
 INSERT INTO tecnico (usuario, contrasena, nombre)
 VALUES ('admin', '$2y$12$HfKfz0IqqB.rfx.q1SqQSOBc8Xb/9Fwb17MB8LMbpo7kYUObzuNru', 'Administrador')
 ON DUPLICATE KEY UPDATE contrasena = VALUES(contrasena), nombre = VALUES(nombre);
 
 -- ------------------------------------------------------------
--- Permisos para el usuario de la aplicación web (user/asdf1234)
+-- Permisos para el usuario de la aplicación web (clave en config_local.php del servidor)
 -- ------------------------------------------------------------
 GRANT ALL PRIVILEGES ON rodi_motor.* TO 'user'@'localhost';
 GRANT ALL PRIVILEGES ON rodi_motor.* TO 'user'@'%';

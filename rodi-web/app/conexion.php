@@ -1,23 +1,21 @@
 <?php
 /**
- * conexion.php - Configuración de conexión a la base de datos MySQL
- * Rodi Vision - Server
+ * conexion.php - Conexion a la base de datos MySQL (rodi_motor).
  *
- * Uso desde otra página PHP:
- *   require 'conexion.php';
- *   $conn = conectar();
+ * LAS CREDENCIALES NO ESTAN EN EL REPO: viven en config_local.php
+ * (crealo a partir de config_local.php.example; esta en .gitignore).
  */
 
-// Credenciales de la base de datos
 define('DB_HOST', '127.0.0.1');
-define('DB_USER', 'user');
-define('DB_PASS', 'asdf1234');
 define('DB_NAME', 'rodi_motor');
 
-/**
- * Crea y devuelve la conexión MySQLi.
- * Si falla, devuelve null (el resultado se comprueba con is_null).
- */
+if (is_file(__DIR__ . '/config_local.php')) {
+    require __DIR__ . '/config_local.php';
+} else {
+    die('Falta config_local.php: copia config_local.php.example y pon tus credenciales.');
+}
+
+/** Crea y devuelve la conexion MySQLi. Si falla, devuelve null. */
 function conectar() {
     $conn = new mysqli(DB_HOST, DB_USER, DB_PASS, DB_NAME);
     if ($conn->connect_error) {
