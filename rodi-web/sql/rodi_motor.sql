@@ -150,6 +150,29 @@ CREATE TABLE IF NOT EXISTS ruedas_validacion (
 ) ENGINE=InnoDB;
 
 -- ------------------------------------------------------------
+-- Tabla: danos_carroceria
+-- Daños detectados en el vídeo 360° (módulo damage_360).
+-- Sincronizada desde la API cuando el análisis está "done"
+-- (borrado + reinserción por expediente, idempotente).
+-- El informe PDF lee de aquí: clase, pieza, confianza y foto
+-- (crops/dmg_XXX.jpg servida por /api/damage/results/...).
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS danos_carroceria (
+  id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  id_expediente  INT UNSIGNED NOT NULL,
+  num            INT UNSIGNED NOT NULL,
+  clase          VARCHAR(120) NULL,
+  pieza          VARCHAR(120) NULL,
+  confianza      FLOAT NULL,
+  foto           VARCHAR(255) NULL,
+  fecha          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY u_dano (id_expediente, num),
+  INDEX idx_danos_exp (id_expediente),
+  FOREIGN KEY (id_expediente) REFERENCES expediente(id)
+    ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- ------------------------------------------------------------
 -- Tabla auxiliar: estado (healthcheck de la web)
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS estado (
