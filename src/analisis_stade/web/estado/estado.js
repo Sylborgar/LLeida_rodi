@@ -12,8 +12,10 @@ const LEGAL = { CUMPLE: "cumple el mínimo legal", NO_CUMPLE: "NO cumple el mín
 const ZONA = { zone_a: "A", center: "C", zone_b: "B" };
 let sel = q.get("pos"), resumen = null;
 
+const COLOR = { ilegal: "#e5484d", cambiar: "#f08c00", planificar: "#F6D000", correcto: "#30a46c" };
 const $ = id => document.getElementById(id);
 const fmt = v => (v === null || v === undefined) ? "—" : Number(v).toFixed(1).replace(".", ",");
+const fmt2 = v => (v === null || v === undefined) ? "—" : Number(v).toFixed(2).replace(".", ",");
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt !== undefined) e.textContent = txt; if (cls) e.className = cls; return e; };
 
 if (EMBED) document.body.classList.add("embed");
@@ -29,6 +31,40 @@ async function api(path, opts) {
   const b = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(b.detail || ("HTTP " + r.status));
   return b;
+}
+
+/* ---------- perfil de la corona en mm (SVG, como el notebook 05) ---------- */
+function perfilSVG(p, ranuras) {
+  const NS = "http://www.w3.org/2000/svg";
+  const W = 640, H = 230, ml = 40, mr = 10, mt = 28, mb = 34;
+  const xs = p.x_mm, ys = p.depth_mm;
+  const xmax = Math.max(...xs, 1);
+  const ymax = Math.max(5, Math.ceil(Math.max(...ys, ...ranuras.map(r => r.mm || 0)) + 1));
+  const X = v => ml + v / xmax * (W - ml - mr), Y = v => mt + (1 - (v + 0.5) / (ymax + 0.5)) * (H - mt - mb);
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Profundidad de cada ranura a lo largo de la corona, en mm");
+  const add = (tag, at, txt) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (txt !== undefined) e.textContent = txt; svg.append(e); return e; };
+  for (let v = 0; v <= ymax; v++) {   // rejilla y eje y
+    add("line", { x1: ml, x2: W - mr, y1: Y(v), y2: Y(v), stroke: "#5a5b5b", "stroke-width": 0.5 });
+    add("text", { x: ml - 6, y: Y(v) + 4, "text-anchor": "end", fill: "#b1b0b0", "font-size": 11 }, v);
+  }
+  for (const [v, col, t] of [[1.6, COLOR.ilegal, "mín. legal 1,6"], [2.2, COLOR.cambiar, "cambiar 2,2"], [4, COLOR.planificar, "planificar 4"]]) {
+    add("line", { x1: ml, x2: W - mr, y1: Y(v), y2: Y(v), stroke: col, "stroke-width": 1.2, "stroke-dasharray": "6 4" });
+    add("text", { x: W - mr - 2, y: Y(v) - 3, "text-anchor": "end", fill: col, "font-size": 10.5 }, t);
+  }
+  add("path", { d: xs.map((x, i) => (i ? "L" : "M") + X(x).toFixed(1) + " " + Y(ys[i]).toFixed(1)).join(" "),
+                fill: "none", stroke: "#ffffff", "stroke-width": 1.6, "stroke-linejoin": "round" });
+  ranuras.forEach((r, k) => {
+    if (r.x_mm === null || r.x_mm === undefined || r.mm === null) return;
+    add("circle", { cx: X(r.x_mm), cy: Y(r.mm), r: 5, fill: COLOR[r.status] || "#7b7c7c", stroke: "#fff", "stroke-width": 1.5 });
+    add("text", { x: X(r.x_mm), y: Y(r.mm) - 10 - (k % 2) * 13, "text-anchor": "middle", fill: "#fff", "font-size": 11.5, "font-weight": 600 },
+        `#${r.id} ${fmt2(r.mm)}±${fmt2(r.unc)}`);
+  });
+  add("text", { x: ml + (W - ml - mr) / 2, y: H - 6, "text-anchor": "middle", fill: "#b1b0b0", "font-size": 11 }, "posición en la corona (mm)");
+  add("text", { x: 12, y: mt - 12, fill: "#b1b0b0", "font-size": 11 }, "profundidad (mm)");
+  return svg;
 }
 
 /* ---------- vista del coche ---------- */
@@ -91,20 +127,53 @@ async function cargarFicha(datos) {
     $("fValor").textContent = "Sin medida todavía.";
   }
 
-  // silueta
-  const s = f.silueta;
   const img = f.imagenes || {};
-  $("silImg").hidden = !img.silueta;
-  if (img.silueta) $("silImg").src = new URL(img.silueta, API) + "?t=" + Date.now();
+  // mapa de calor (orientativo)
+  $("mapaImg").hidden = !img.heatmap;
+  if (img.heatmap) $("mapaImg").src = new URL(img.heatmap, API) + "?t=" + Date.now();
+  $("mapaVacio").hidden = !!img.heatmap;
+
+  // visión clásica: silueta + perfil en mm + tabla de ranuras
+  const s = f.silueta;
+  const src = n => new URL(img[n], API) + "?t=" + Date.now();
+  const midio = !!(s && s.min_mm !== null && s.min_mm !== undefined);
+  $("recImg").hidden = !img.recorte;
+  if (img.recorte) $("recImg").src = src("recorte");
+  $("fotoImg").hidden = !(img.estado && !img.recorte);       // si no se localizó la rueda: la foto tal cual
+  if (img.estado && !img.recorte) $("fotoImg").src = src("estado");
+  $("silImg").hidden = !(img.silueta && midio);
+  if (img.silueta) $("silImg").src = src("silueta");
+  $("pasoSil").hidden = $("silImg").hidden;
   $("silVacio").hidden = !!f.fotos.estado;
   $("silBtn").hidden = !f.fotos.estado;
+  const per = $("perfil");
+  per.textContent = "";
+  per.hidden = !(midio && s.perfil && s.perfil.x_mm && s.perfil.x_mm.length);
+  $("pasoPerfil").hidden = per.hidden;
+  if (!per.hidden) per.append(perfilSVG(s.perfil, s.ranuras || []));
+  const tb = $("silTabla").querySelector("tbody"); tb.textContent = "";
+  const rr = (s && s.ranuras) || [];
+  $("silTabla").hidden = !rr.length;
+  for (const r of rr) {
+    const tr = el("tr"), c1 = el("td"), pt = el("span", "", "pt");
+    pt.style.background = COLOR[r.status] || "var(--nada)";
+    c1.append(pt, "#" + r.id);
+    const st = el("td", TXT[r.status] || "—", "st"); st.style.color = COLOR[r.status] || "";
+    tr.append(c1, el("td", (r.zona || "—") + (r.principal ? "" : " (fuera de los 3/4 centrales)")),
+              el("td", fmt2(r.mm) + " ± " + fmt2(r.unc) + " mm"), st);
+    tb.append(tr);
+  }
   const sd = $("silDatos"); sd.textContent = "";
   if (s) {
     if (s.min_mm !== null) {
-      const li = el("li"); li.append("Mínimo ", el("b", fmt(s.min_mm) + " ± " + fmt(s.unc) + " mm")); sd.append(li);
-      if (s.grooves_mm && s.grooves_mm.length) sd.append(el("li", "Ranuras: " + s.grooves_mm.map(fmt).join(" · ") + " mm"));
-      sd.append(el("li", `Confianza ${fmt(s.confidence)} · ${s.legal_status || ""}`));
-    } else sd.append(el("li", "Sin medida: " + (s.error || (s.warnings || [])[0] || "la silueta no se ve")));
+      const li = el("li"); li.append("Mínimo ", el("b", fmt2(s.min_mm) + " ± " + fmt2(s.unc) + " mm")); sd.append(li);
+      sd.append(el("li", `Confianza ${fmt(s.confidence)} · ${s.legal_status || ""}` +
+        (s.ancho_seccion_mm ? ` · escala con ancho de sección ${s.ancho_seccion_mm} mm` : "")));
+    } else {
+      sd.append(el("li", "La foto no sirve para la visión clásica: " + (s.error || (s.warnings || [])[0] || "la silueta no se ve")));
+      sd.append(el("li", "Repetir la foto «estado»: rueda de pie, móvil de frente a la banda, y que el borde de arriba de " +
+        "la rueda se vea recortado contra un fondo claro y liso (pared), sin suelo ni objetos justo al lado."));
+    }
   }
 
   // sombra
@@ -120,16 +189,24 @@ async function cargarFicha(datos) {
     if (!w.verified) wd.append(el("li", "⚠ " + (w.reason || "no verificada")));
     else wd.append(el("li", `Confianza ${fmt(w.confidence)}`));
   }
-  $("somSubir").open = !w;
+  $("mSom").open = !!w;      // plegado salvo que ya haya una medida con linterna
 
-  // motivos y recomendaciones
-  const lista = (cont, titulo, items) => {
-    cont.textContent = ""; cont.hidden = !items.length;
-    if (!items.length) return;
-    cont.append(el("b", titulo)); const ul = el("ul"); items.forEach(t => ul.append(el("li", t))); cont.append(ul);
-  };
-  lista($("fMotivos"), fu.needs_review ? "Revisar" : "Notas", fu.motivos || []);
-  lista($("fRecs"), "Recomendación", fu.recomendaciones || []);
+  // conclusión: estado + predicción + recomendación + motivo (texto de la API)
+  const c = fu.conclusion;
+  $("fConc").hidden = !c;
+  if (c) {
+    $("fConc").className = "conclusion " + (c.estado || "");
+    $("cBadge").className = "badge " + (c.estado || "");
+    $("cBadge").textContent = c.estado ? TXT[c.estado] : "SIN MEDIDA";
+    $("cTitulo").textContent = c.titulo;
+    $("cPred").textContent = c.prediccion;
+    $("cRec").textContent = c.recomendacion;
+    $("cMot").textContent = c.motivo;
+  }
+  const av = $("fMotivos"); av.textContent = "";
+  const items = fu.needs_review ? (fu.motivos || []) : [];
+  av.hidden = !items.length;
+  if (items.length) { av.append(el("b", "Avisos para el técnico")); const ul = el("ul"); items.forEach(t => ul.append(el("li", t))); av.append(ul); }
 
   const g = f.profundimetro;
   $("gInfo").textContent = g ? `Guardado: ${fmt(g.mm)} mm (${g.fecha}). Manda sobre los análisis.` : "Si la mides con el profundímetro, ese valor manda y sirve para calibrar.";

@@ -64,6 +64,21 @@ def section_width(flanco: dict) -> tuple[float, float]:
     return DEFAULT_SECTION_MM, 0.10
 
 
+def _zona(frac: float | None) -> str | None:
+    """Sección de la banda a partir de la posición de la ranura (0 = un hombro, 1 = el otro)."""
+    if frac is None:
+        return None
+    return "zona A" if frac < 1 / 3 else ("centro" if frac <= 2 / 3 else "zona B")
+
+
+def _frac_rueda(g: dict, sil: dict) -> float | None:
+    """Posición de la ranura en el ancho de toda la rueda (no solo de la corona medida)."""
+    tp = sil.get("tire_px") or {}
+    if g.get("x_px") is None or not tp.get("x_r"):
+        return g.get("pos_frac")
+    return (g["x_px"] - tp["x_l"]) / max(1, tp["x_r"] - tp["x_l"])
+
+
 def silueta_summary(sil: dict | None, scale_rel: float) -> dict | None:
     if not sil:
         return None
@@ -76,7 +91,15 @@ def silueta_summary(sil: dict | None, scale_rel: float) -> dict | None:
            "grooves_mm": [g.get("depth_mm") for g in sil.get("grooves", []) if g.get("main_groove_zone")]
            or [g.get("depth_mm") for g in sil.get("grooves", [])],
            "warnings": [w for w in sil.get("warnings", []) if "ancho de sección por defecto" not in w],
-           "error": sil.get("error"), "usable": False}
+           "error": sil.get("error"), "usable": False,
+           # para dibujar en la web: perfil de la corona en mm y cada ranura medida
+           "perfil": sil.get("profile"),
+           "ranuras": [{"id": g.get("id"), "x_mm": g.get("x_mm"), "mm": g.get("depth_mm"),
+                        "unc": g.get("uncertainty_mm"), "status": g.get("status"),
+                        "principal": g.get("main_groove_zone"),
+                        "zona": _zona(_frac_rueda(g, sil))} for g in sil.get("grooves", [])],
+           "escala_mm_px": (sil.get("scale") or {}).get("mm_per_px"),
+           "ancho_seccion_mm": (sil.get("scale") or {}).get("section_width_mm")}
     if dmin is not None and unc is not None:
         out["unc"] = round(math.sqrt(unc ** 2 + (scale_rel * dmin) ** 2), 2)  # + error de escala del ancho
         out["usable"] = (sil.get("confidence") or 0) >= 0.3
@@ -177,11 +200,74 @@ def fuse(silueta: dict | None = None, sombra: dict | None = None, flanco: dict |
         elif age >= 6:
             recs.append(f"Neumático de {age:.0f} años: revisar grietas y endurecimiento de la goma")
     vida = None if D is None else round(100 * max(0.0, min(1.0, (D - LEGAL_MIN_MM) / (NEW_TIRE_MM - LEGAL_MIN_MM))), 1)
-    return {
-        "silueta": S, "sombra": W, "flanco": flanco,
-        "fusion": {"min_mm": None if D is None else round(D, 2), "unc": None if U is None else round(U, 2),
-                   "status": status, "legal": legal, "fuente": fuente, "needs_review": review,
-                   "motivos": motivos, "recomendaciones": recs, "vida_util_pct": vida,
-                   "umbrales_mm": {"legal": LEGAL_MIN_MM, "cambiar": CHANGE_MM, "planificar": PLAN_MM,
-                                   "nuevo": NEW_TIRE_MM}},
-    }
+    fusion = {"min_mm": None if D is None else round(D, 2), "unc": None if U is None else round(U, 2),
+              "status": status, "legal": legal, "fuente": fuente, "needs_review": review,
+              "motivos": motivos, "recomendaciones": recs, "vida_util_pct": vida,
+              "umbrales_mm": {"legal": LEGAL_MIN_MM, "cambiar": CHANGE_MM, "planificar": PLAN_MM,
+                              "nuevo": NEW_TIRE_MM}}
+    fusion["conclusion"] = conclusion(fusion, S, W, flanco, profundimetro_mm)
+    return {"silueta": S, "sombra": W, "flanco": flanco, "fusion": fusion}
+
+
+ESTADO_TITULO = {"ilegal": "ILEGAL: sustituir de inmediato", "cambiar": "CAMBIAR PRONTO",
+                 "planificar": "PLANIFICAR EL CAMBIO", "correcto": "EN BUEN ESTADO"}
+TRAMO_TEXTO = {
+    "ilegal": "Está por debajo de 1,6 mm, el mínimo legal (RGV, anexo VII): no puede circular así.",
+    "cambiar": "Está entre 1,6 y 2,2 mm: todavía es legal, pero queda muy poco margen y en mojado frena peor.",
+    "planificar": "Está entre 2,2 y 4 mm: es legal y seguro, pero conviene prever el cambio en los próximos meses.",
+    "correcto": "Está por encima de 4 mm: el dibujo está en buen estado.",
+}
+
+
+def _mm(v: float | None) -> str:
+    return "—" if v is None else f"{v:.2f}".replace(".", ",")
+
+
+def conclusion(fu: dict, S: dict | None, W: dict | None, flanco: dict, gauge: float | None) -> dict:
+    """Conclusión en texto para el cliente y el técnico: estado, predicción, recomendación y motivo."""
+    st, D, U = fu["status"], fu["min_mm"], fu["unc"]
+    if D is None:
+        return {"estado": None, "titulo": "SIN PREDICCIÓN",
+                "prediccion": "No hay medida de la profundidad del dibujo.",
+                "recomendacion": "Repetir la foto de la banda (rueda de pie, de frente y con fondo claro detrás de la "
+                                 "parte de arriba) o medir con el profundímetro.",
+                "motivo": " ".join(fu["motivos"]) or "Falta la foto de la banda."}
+    pred = f"Profundidad mínima estimada: {_mm(D)} ± {_mm(U)} mm"
+    if fu.get("vida_util_pct") is not None:
+        pred += f" (le queda aproximadamente un {fu['vida_util_pct']:.0f} % de vida útil del dibujo)"
+    pred += "."
+    m = []
+    fuente = fu["fuente"]
+    if gauge is not None:
+        m.append(f"El técnico ha medido {_mm(gauge)} mm con el profundímetro; esa medida manda sobre los análisis.")
+    elif "silueta" in fuente and S:
+        rr = [r for r in S.get("ranuras", []) if r.get("mm") is not None]
+        txt = "Medido por visión clásica en la silueta superior de la rueda, donde cada ranura se ve como una muesca"
+        if rr:
+            peor = min(rr, key=lambda r: r["mm"])
+            txt += (f": se han medido {len(rr)} ranuras ({' · '.join(_mm(r['mm']) for r in rr)} mm) y la más gastada "
+                    f"es la #{peor['id']}")
+        m.append(txt + ".")
+        if "sombra" in fuente:
+            m.append("La medida con la sombra de la linterna (usando el TWI de 1,6 mm como regla) coincide, así que "
+                     "se combinan las dos.")
+        if flanco.get("ancho_fuente") == "flanco":
+            m.append(f"La escala en mm sale del ancho de sección leído en el flanco ({flanco['ancho_mm']:.0f} mm).")
+        else:
+            m.append("La escala en mm se ha calculado con un ancho de sección estándar de 205 mm, porque aún no se ha "
+                     "leído la medida del flanco (±10 %).")
+    elif "sombra" in fuente:
+        m.append("Medido con la sombra de una linterna lateral, usando el testigo de desgaste (TWI, 1,6 mm) como regla.")
+    if "twi" in fuente:
+        m.append("El testigo de desgaste (TWI) está a ras del dibujo, lo que por sí solo indica que no cumple.")
+    m.append(TRAMO_TEXTO[st])
+    if fu["legal"] == "DUDOSO":
+        m.append("El mínimo legal de 1,6 mm queda dentro del margen de error de la medida, así que no se puede "
+                 "asegurar que cumpla: hay que confirmarlo con el profundímetro.")
+    elif fu["needs_review"]:
+        m.append("Conviene que el técnico lo revise: " + "; ".join(fu["motivos"]) + ".")
+    rec = " ".join(r.rstrip(".") + "." for r in fu["recomendaciones"])
+    if fu["legal"] == "DUDOSO" and gauge is None:
+        rec += " Antes de entregar el coche, medir con el profundímetro."
+    return {"estado": st, "titulo": ESTADO_TITULO[st], "prediccion": pred, "recomendacion": rec.strip(),
+            "motivo": " ".join(m)}

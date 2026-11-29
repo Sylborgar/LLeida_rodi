@@ -44,6 +44,7 @@ WEB_DIR = Path(__file__).resolve().parents[1] / "analisis_stade" / "web" / "esta
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _EXT = (".jpg", ".jpeg", ".png", ".webp")
 _lock = threading.Lock()  # un análisis a la vez por proceso (CPU)
+SIL_VERSION = 3           # sube si cambia lo que guarda la silueta (3: perfil, mapa de calor, recorte, ancho alternativo)
 
 
 # --- rutas y ficheros ------------------------------------------------------------
@@ -104,7 +105,7 @@ def _flanco(captura: str, pos: str) -> dict:
 # --- análisis ----------------------------------------------------------------------
 def _run_silueta(captura: str, pos: str, est: dict, flanco: dict) -> dict:
     from analisis_stade.fusion import section_width
-    from analisis_stade.silhouette import SilParams, analyze_safe
+    from analisis_stade.silhouette import SilParams, analyze_safe, render_crop_overview, render_heatmap
 
     foto = _foto_banda(captura, pos)
     if foto is None:
@@ -114,7 +115,16 @@ def _run_silueta(captura: str, pos: str, est: dict, flanco: dict) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     with _lock:
         r = analyze_safe(foto, SilParams(section_width_mm=ancho), debug_path=out / "estado_silueta.png")
+        for nombre, fn in (("estado_heatmap.png", render_heatmap), ("estado_recorte.png", render_crop_overview)):
+            try:
+                hecho = fn(foto, r, out / nombre)
+            except Exception:                               # noqa: BLE001 - imágenes de apoyo: no paran la ficha
+                log.exception("imagen %s", nombre)
+                hecho = False
+            if not hecho:
+                (out / nombre).unlink(missing_ok=True)
     r["section_width_used"] = ancho
+    r["v"] = SIL_VERSION
     r["foto"] = foto.name
     est["silueta"] = r
     return est
@@ -138,7 +148,8 @@ def _ficha(captura: str, pos: str, est: dict | None = None, reanalizar: bool = T
     flanco = _flanco(captura, pos)
     sil = est.get("silueta")
     ancho, _ = section_width(flanco)
-    if reanalizar and _foto_banda(captura, pos) and (sil is None or sil.get("section_width_used") != ancho):
+    if reanalizar and _foto_banda(captura, pos) and (sil is None or sil.get("section_width_used") != ancho
+                                                        or sil.get("v") != SIL_VERSION):
         est = _run_silueta(captura, pos, est, flanco)
         _guardar(captura, pos, est)
     gauge = (est.get("profundimetro") or {}).get("mm")
@@ -146,6 +157,8 @@ def _ficha(captura: str, pos: str, est: dict | None = None, reanalizar: bool = T
     base = f"{captura}/{pos}/img"
     imgs = {}
     for nombre, ok in (("estado", _foto_banda(captura, pos)), ("silueta", (_out(captura, pos) / "estado_silueta.png").is_file()),
+                       ("heatmap", (_out(captura, pos) / "estado_heatmap.png").is_file()),
+                       ("recorte", (_out(captura, pos) / "estado_recorte.png").is_file()),
                        ("linterna", _foto(captura, pos, "estado_linterna")),
                        ("sombra", (_out(captura, pos) / "sombra" / "overlay.png").is_file()),
                        ("sombra_debug", (_out(captura, pos) / "sombra" / "shadow_debug.png").is_file())):
@@ -256,7 +269,9 @@ def confirmar(captura: str, pos: str) -> dict:
     return _ficha(captura, pos, est, reanalizar=False)
 
 
-_IMGS = {"silueta": ("processed", "estado_silueta.png"), "sombra": ("processed", "sombra/overlay.png"),
+_IMGS = {"silueta": ("processed", "estado_silueta.png"), "heatmap": ("processed", "estado_heatmap.png"),
+         "recorte": ("processed", "estado_recorte.png"),
+         "sombra": ("processed", "sombra/overlay.png"),
          "sombra_debug": ("processed", "sombra/shadow_debug.png")}
 
 

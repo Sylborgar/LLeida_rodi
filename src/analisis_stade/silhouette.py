@@ -88,15 +88,48 @@ def _locate(img: np.ndarray, p: SilParams) -> tuple[int, int, int, int]:
     lab = cv2.cvtColor(cv2.GaussianBlur(img, (0, 0), 5), cv2.COLOR_BGR2LAB).astype(np.float32)
     chroma = np.hypot(lab[..., 1] - 128, lab[..., 2] - 128)
     neutral = median_filter(chroma, size=(1, 9)) <= p.chroma_max
+    # 1.º la croma (como siempre). Solo si no da una rueda con formato correcto (p. ej. suelo gris al lado de la
+    # rueda, que también es neutro) se prueban máscaras de goma oscura; nunca sustituyen a una detección válida.
+    best = _width_and_score(neutral, y_top, xc, H, p)
+    alt = False
+    if best is None or best[3] < p.min_format_score:
+        dark = _dark_mask(lab[..., 0], y_top, xc, H, W)
+        k = np.ones((1, max(9, W // 12)), np.uint8)   # rellena los nervios claros de una banda gastada
+        for mask in (neutral & dark, cv2.morphologyEx(dark.astype(np.uint8), cv2.MORPH_CLOSE, k) > 0):
+            r = _width_and_score(mask, y_top, xc, H, p)
+            if r and 0.2 * W <= r[1] - r[0] <= 0.95 * W and (best is None or r[3] > best[3]):
+                best, alt = r, True
+            if best and best[3] >= p.min_format_score:
+                break
+    if best is None:
+        raise ValueError("no se encuentra la rueda (croma)")
+    x_l, x_r, n_runs, score = best
+    return y_top, x_l, x_r, n_runs, score, alt
+
+
+def _dark_mask(L: np.ndarray, y_top: int, xc: int, H: int, W: int) -> np.ndarray:
+    """Goma = más oscura que el fondo. Hace falta cuando el fondo también es neutro (suelo gris, hormigón):
+    con solo la croma el suelo cuenta como goma y el ancho de la rueda sale irregular."""
+    dx = max(4, W // 20)
+    tire = L[min(H - 1, y_top + int(0.12 * H)): min(H, y_top + int(0.35 * H)), xc - dx: xc + dx]
+    bg = L[max(0, y_top - int(0.12 * H)): max(1, y_top - int(0.02 * H)), xc - dx: xc + dx]
+    t = float(np.percentile(tire, 30)) if tire.size else 80.0      # surcos y goma, no los nervios brillantes
+    b = float(np.median(bg)) if bg.size else 200.0
+    thr = t + max(20.0, 0.5 * (b - t)) if b > t else t + 30.0
+    return L <= thr
+
+
+def _width_and_score(mask: np.ndarray, y_top: int, xc: int, H: int, p: SilParams):
+    """Ancho de la rueda (mediana de tramos que pasan por el centro) y control de formato con una máscara."""
     runs = []
     for y in np.linspace(y_top + p.width_rows[0] * H, y_top + p.width_rows[1] * H, 15).astype(int):
         if y >= H:
             break
-        rr = _run_through(neutral[y], xc)
+        rr = _run_through(mask[y], xc)
         if rr:
             runs.append(rr)
     if not runs:
-        raise ValueError("no se encuentra la rueda (croma)")
+        return None
     x_l = int(np.median([r[0] for r in runs]))
     x_r = int(np.median([r[1] for r in runs]))
     # control de formato: en la foto frontal la goma ocupa el centro con un ancho regular hasta abajo
@@ -104,10 +137,10 @@ def _locate(img: np.ndarray, p: SilParams) -> tuple[int, int, int, int]:
     w0 = x_r - x_l
     ws = []
     for y in np.linspace(y_top + 0.05 * H, 0.9 * H, 40).astype(int):
-        rr = _run_through(neutral[min(y, H - 1)], xc)
+        rr = _run_through(mask[min(y, H - 1)], xc)
         ws.append(0 if rr is None else rr[1] - rr[0])
     score = float(np.mean(np.abs(np.array(ws) - w0) < 0.25 * w0))
-    return y_top, x_l, x_r, len(runs), score
+    return x_l, x_r, len(runs), score
 
 
 def _mask_edge_pass(g: np.ndarray, thr: np.ndarray, bg: np.ndarray, up: int):
@@ -210,7 +243,7 @@ def analyze(image_path: str | Path, p: SilParams | None = None, debug_path: str 
         raise FileNotFoundError(image_path)
     H, W = img.shape[:2]
 
-    y_top, x_l, x_r, n_rows, fmt = _locate(img, p)
+    y_top, x_l, x_r, n_rows, fmt, width_alt = _locate(img, p)
     if fmt < p.min_format_score:
         raise ValueError(f"la foto no tiene el formato esperado (rueda de pie, foto frontal de la banda): "
                          f"format_score={fmt:.2f} < {p.min_format_score}")
@@ -287,6 +320,7 @@ def analyze(image_path: str | Path, p: SilParams | None = None, debug_path: str 
         grooves.append({
             "id": len(grooves) + 1,
             "x_px": round(cx0 + x / up, 1),
+            "x_mm": round((x - c_lo) / up * mm_per_px, 1),
             "pos_frac": round((x - c_lo) / max(crown_w, 1), 3),
             "width_mm": round(width_px * mm_per_px, 1),
             "width_px": round(width_px, 1),
@@ -310,6 +344,9 @@ def analyze(image_path: str | Path, p: SilParams | None = None, debug_path: str 
     if p.section_width_mm == SilParams.section_width_mm:
         warnings.append("ancho de sección por defecto (205 mm): pasar la medida del flanco para afinar la escala")
     warnings.append("escala por ancho de sección: error típico ±5-10 %; validar con profundímetro")
+    if width_alt:
+        warnings.append("ancho de la rueda detectado con el método alternativo (fondo neutro junto a la rueda): "
+                        "la escala en mm es menos segura; confirmar con el profundímetro")
     low_res = any(g["width_px"] < p.min_groove_px for g in legal)
     if low_res:
         warnings.append(f"resolución baja: ranuras de menos de {p.min_groove_px:.0f} px de ancho; "
@@ -333,9 +370,18 @@ def analyze(image_path: str | Path, p: SilParams | None = None, debug_path: str 
         confidence = round(0.4 * frac_rel + 0.4 * snr + 0.2 * n_ok, 2)
         if low_res:
             confidence = round(confidence * 0.7, 2)
+        if width_alt:
+            confidence = round(confidence * 0.6, 2)
     else:
         dmin = dmean = unc = spread = vida = None
         status, cumple, veredicto, confidence = None, None, "SIN_MEDIDA", 0.0
+
+    # perfil de la corona en mm (para dibujarlo en la web): como mucho ~300 puntos
+    cols = np.arange(c_lo, c_hi + 1)
+    step = max(1, len(cols) // 300)
+    cols = cols[::step]
+    profile = {"x_mm": [round(float((c - c_lo) / up * mm_per_px), 2) for c in cols],
+               "depth_mm": [round(float(max(r_s[c], -1.0 / mm_per_px) * mm_per_px), 3) for c in cols]}
 
     calidad = {None: None, "ilegal": "MUY_MALA", "cambiar": "MALA", "planificar": "REGULAR",
                "correcto": "BUENA"}[status]
@@ -348,7 +394,7 @@ def analyze(image_path: str | Path, p: SilParams | None = None, debug_path: str 
             "status": status,                       # ilegal / cambiar / planificar / correcto
             "quality": calidad,                     # MUY_MALA / MALA / REGULAR / BUENA
             "remaining_life_pct": None if vida is None else round(100 * vida, 1),
-            "needs_review": bool(low_res or veredicto in ("DUDOSO", "SIN_MEDIDA") or confidence < 0.5
+            "needs_review": bool(low_res or width_alt or veredicto in ("DUDOSO", "SIN_MEDIDA") or confidence < 0.5
                                  or (dmin is not None and abs(dmin - LEGAL_MIN_MM) <= 2 * unc)),
         },
         "depth_mm": {
@@ -362,6 +408,8 @@ def analyze(image_path: str | Path, p: SilParams | None = None, debug_path: str 
                           "new_tire": NEW_TIRE_MM},
         "legal_reference": LEGAL_REF,
         "grooves": grooves,
+        "profile": profile,
+        "tire_px": {"y_top": int(y_top), "x_l": int(x_l), "x_r": int(x_r)},
         "format_score": round(fmt, 2),
         "scale": {"mm_per_px": round(mm_per_px, 4), "tire_width_px": tire_w_px,
                   "section_width_mm": p.section_width_mm, "width_rows_used": n_rows},
@@ -403,6 +451,138 @@ def _render_debug(crop_up, cmask, edge, base, sel, xs, r_s, pk, grooves, path):
     cv2.putText(graph, f"profundidad de la muesca (px), max {rmax:.1f}", (8, 22),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 1, cv2.LINE_AA)
     cv2.imwrite(str(path), np.vstack([vis, graph]))
+
+
+_HEAT_STOPS = [(0.0, (40, 20, 150)), (LEGAL_MIN_MM, (60, 60, 230)), (CHANGE_MM, (0, 140, 245)),
+               (PLAN_MM, (0, 215, 245)), (NEW_TIRE_MM, (80, 175, 40))]   # BGR: rojo oscuro -> verde
+
+
+def _heat_color(mm: np.ndarray) -> np.ndarray:
+    """Colores del semáforo (0-8 mm) para un array de mm -> array (..., 3) BGR uint8."""
+    xs = [s[0] for s in _HEAT_STOPS]
+    out = np.stack([np.interp(mm, xs, [s[1][c] for s in _HEAT_STOPS]) for c in range(3)], axis=-1)
+    return out.astype(np.uint8)
+
+
+def render_heatmap(image_path: str | Path, res: dict, path: str | Path, max_w: int = 900,
+                   p: SilParams | None = None) -> bool:
+    """Mapa de calor ORIENTATIVO sobre la foto. Las ranuras se miden en la silueta; los nervios entre ranuras y
+    los hombros son interpolación. Cada ranura se coloca en la misma fracción del ancho de la goma en cada fila
+    (sigue la perspectiva). A lo largo de la banda no hay medida: el color solo cambia a lo ancho.
+    Devuelve False si no hay ranuras medidas."""
+    p = p or SilParams()
+    g = [x for x in res.get("grooves", []) if x.get("depth_mm") is not None]
+    tp = res.get("tire_px")
+    img = cv2.imread(str(image_path))
+    if not g or not tp or img is None:
+        return False
+    H, W = img.shape[:2]
+    y0, x_l, x_r = int(tp["y_top"]), int(tp["x_l"]), int(tp["x_r"])
+    w0 = max(1, x_r - x_l)
+    xc = (x_l + x_r) // 2
+    lab = cv2.cvtColor(cv2.GaussianBlur(img, (0, 0), 5), cv2.COLOR_BGR2LAB).astype(np.float32)
+    neutral = median_filter(np.hypot(lab[..., 1] - 128, lab[..., 2] - 128), size=(1, 9)) <= p.chroma_max
+    # bordes de la goma: tramos por fila con un ancho plausible -> curva suave (grado 2); si no, rectángulo
+    ys_c, ls, rs = [], [], []
+    for y in range(y0 + int(0.03 * w0), H, 4):
+        rr = _run_through(neutral[y], xc)
+        if rr and 0.7 * w0 <= rr[1] - rr[0] <= 1.12 * w0 and abs(rr[0] - x_l) < 0.12 * w0 and abs(rr[1] - x_r) < 0.12 * w0:
+            ys_c.append(y); ls.append(rr[0]); rs.append(rr[1])
+    rows = np.arange(y0, H)
+    if len(ys_c) >= 20:
+        L = np.clip(np.polyval(np.polyfit(ys_c, ls, 2), rows), x_l - 0.1 * w0, x_l + 0.1 * w0)
+        R = np.clip(np.polyval(np.polyfit(ys_c, rs, 2), rows), x_r - 0.1 * w0, x_r + 0.1 * w0)
+        last = int(max(ys_c))
+        L, R, rows = L[: last - y0 + 1], R[: last - y0 + 1], rows[: last - y0 + 1]
+    else:
+        L, R = np.full(len(rows), float(x_l)), np.full(len(rows), float(x_r))
+    gx = np.array([x["x_px"] for x in g], float)
+    gd = np.array([x["depth_mm"] for x in g], float)
+    o = np.argsort(gx)
+    gx, gd = gx[o], gd[o]
+    gf = (gx - x_l) / w0                                        # fracción del ancho (la escala usa el mismo ancho)
+    fcols = np.linspace(0, 1, 400)
+    prof = cv2.GaussianBlur(np.interp(fcols, gf, gd).reshape(1, -1).astype(np.float32), (0, 0), 4).ravel()
+    span = (gf[-1] - gf[0]) / max(1, len(gf) - 1) if len(gf) > 1 else 0.1
+    cols = np.arange(W, dtype=float)
+    for i, y in enumerate(rows):
+        l, r = L[i], R[i]
+        xa, xb = int(max(0, np.ceil(l))), int(min(W - 1, np.floor(r)))
+        if xb <= xa:
+            continue
+        fr = (cols[xa:xb + 1] - l) / (r - l)
+        mm = np.interp(fr, fcols, prof)
+        al = np.where((fr >= gf[0] - span / 2) & (fr <= gf[-1] + span / 2), 0.5, 0.25)[:, None]
+        img[y, xa:xb + 1] = (img[y, xa:xb + 1] * (1 - al) + _heat_color(mm) * al).astype(np.uint8)
+
+    s = min(1.0, max_w / W)
+    if s < 1:
+        img = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+    H2, W2 = img.shape[:2]
+    f = max(0.42, W2 / 1600)
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    # ranuras: se miden en el borde superior -> triángulo en ese punto + etiqueta encima (escalonada)
+    yt = int(y0 * s)
+    for k, (x, d) in enumerate(zip(gx * s, gd)):
+        x = int(round(x))
+        tri = np.array([(x, yt + 2), (x - 7, yt - 10), (x + 7, yt - 10)], np.int32)
+        cv2.fillPoly(img, [tri], (255, 255, 255))
+        txt = f"#{k + 1}  {d:.2f} mm".replace(".", ",")
+        (tw, th), _ = cv2.getTextSize(txt, font, f, 1)
+        yl = yt - 18 - (k % 3) * (th + 14)
+        x0 = min(W2 - tw - 6, max(4, x - tw // 2))
+        cv2.line(img, (x, yt - 10), (x, yl + 5), (255, 255, 255), 1, cv2.LINE_AA)
+        cv2.rectangle(img, (x0 - 4, yl - th - 5), (x0 + tw + 4, yl + 5), (25, 25, 25), -1)
+        cv2.putText(img, txt, (x0, yl), font, f, (255, 255, 255), 1, cv2.LINE_AA)
+    # cabecera y leyenda
+    hh = int(34 * f / 0.6)
+    cv2.rectangle(img, (0, 0), (W2, hh), (20, 20, 20), -1)
+    cv2.putText(img, "ORIENTATIVO: color interpolado entre las ranuras medidas (vision clasica)",
+                (8, int(hh * 0.68)), font, f * 0.85, (255, 255, 255), 1, cv2.LINE_AA)
+    lh, lw = int(14 * f / 0.6), int(W2 * 0.6)
+    lx, ly = (W2 - lw) // 2, H2 - lh - int(28 * f / 0.6)
+    cv2.rectangle(img, (lx - 14, ly - 8), (lx + lw + 44, H2 - 4), (20, 20, 20), -1)
+    img[ly:ly + lh, lx:lx + lw] = np.repeat(_heat_color(np.linspace(0, NEW_TIRE_MM, lw))[None], lh, axis=0)
+    for v, t in ((0, "0"), (LEGAL_MIN_MM, "1,6"), (CHANGE_MM, "2,2"), (PLAN_MM, "4"), (NEW_TIRE_MM, "8 mm")):
+        xv = lx + int(v / NEW_TIRE_MM * (lw - 1))
+        (tw, _), _ = cv2.getTextSize(t, font, f * 0.8, 1)
+        xt = xv - tw // 2 if t not in ("0", "8 mm") else (xv if t == "0" else xv - 8)
+        cv2.putText(img, t, (xt, H2 - 10), font, f * 0.8, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.imwrite(str(path), img)
+    return True
+
+
+def render_crop_overview(image_path: str | Path, res: dict, path: str | Path, max_w: int = 900) -> bool:
+    """Foto completa con el rectángulo del recorte del que sale la medida (borde superior de la banda) y los
+    bordes de la rueda que dan la escala. Devuelve False si el análisis no llegó a localizar la rueda."""
+    c, tp = res.get("crop_px"), res.get("tire_px")
+    img = cv2.imread(str(image_path))
+    if not c or not tp or img is None:
+        return False
+    s = min(1.0, max_w / img.shape[1])
+    if s < 1:
+        img = cv2.resize(img, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+    H2, W2 = img.shape[:2]
+    S = lambda v: int(round(v * s))                         # noqa: E731
+    dim = (img * 0.55).astype(np.uint8)                       # fuera del recorte, más oscuro
+    out = dim.copy()
+    x0, y0, x1, y1 = S(c["x0"]), S(c["y0"]), S(c["x1"]), S(c["y1"])
+    out[y0:y1, x0:x1] = img[y0:y1, x0:x1]
+    th = max(2, W2 // 300)
+    for x in (S(tp["x_l"]), S(tp["x_r"])):                    # ancho de la rueda = escala
+        for yy in range(0, H2, 16):
+            cv2.line(out, (x, yy), (x, min(H2 - 1, yy + 8)), (0, 215, 245), th // 2 + 1, cv2.LINE_AA)
+    cv2.rectangle(out, (x0, y0), (x1, y1), (60, 60, 230), th)
+    font, f = cv2.FONT_HERSHEY_SIMPLEX, max(0.5, W2 / 1300)
+    for txt, yy, col in (("zona analizada (silueta superior)", max(18, y0 - 10), (60, 60, 230)),
+                         (f"ancho de la rueda = {res['scale']['section_width_mm']:.0f} mm -> {res['scale']['mm_per_px']:.3f} mm/px",
+                          min(H2 - 10, y1 + int(30 * f)), (0, 215, 245))):
+        (tw, tht), _ = cv2.getTextSize(txt, font, f, 1)
+        xt = min(W2 - tw - 6, max(4, (x0 + x1) // 2 - tw // 2))
+        cv2.rectangle(out, (xt - 4, yy - tht - 6), (xt + tw + 4, yy + 6), (20, 20, 20), -1)
+        cv2.putText(out, txt, (xt, yy), font, f, col, 1, cv2.LINE_AA)
+    cv2.imwrite(str(path), out)
+    return True
 
 
 def analyze_safe(image_path: str | Path, p: SilParams | None = None, **kw) -> dict:

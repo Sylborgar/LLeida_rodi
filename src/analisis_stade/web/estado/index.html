@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estado de la rueda · Rodi</title>
-<link rel="stylesheet" href="static/estado.css?v=2">
+<link rel="stylesheet" href="static/estado.css?v=4">
 </head>
 <body>
 <header class="cab" id="cab">
@@ -39,40 +39,72 @@
       <p class="escala-valor" id="fValor"></p>
     </div>
 
-    <div class="metodos">
-      <article class="metodo" id="mSil">
-        <h3>Silueta <small>foto de la banda · escala = ancho del flanco</small></h3>
-        <img id="silImg" alt="Silueta superior con las muescas medidas" hidden>
-        <p class="vacio" id="silVacio">Falta la foto «estado» de esta rueda (hazla con la cámara de la app).</p>
-        <ul class="datos" id="silDatos"></ul>
-        <button class="btn sec" id="silBtn" type="button">Reanalizar silueta</button>
-      </article>
+    <!-- 1. mapa de calor -->
+    <article class="metodo bloque" id="mMapa">
+      <h3>Mapa de calor del desgaste
+        <small>Fuente: <b>visión clásica</b> (silueta superior de la banda), sin modelos de IA. Cada ranura se mide;
+          entre ranuras y en los hombros el color está interpolado.</small></h3>
+      <img id="mapaImg" alt="Mapa de calor del desgaste sobre la foto de la banda" hidden>
+      <p class="vacio" id="mapaVacio">Sin mapa: la visión clásica no ha podido medir ninguna ranura en esta foto.</p>
+      <p class="advert">⚠ <b>Orientativo.</b> Validado solo con muescas sintéticas y una rueda real, sin medidas de
+        profundímetro. A lo largo de la banda no se mide: el color solo cambia a lo ancho.</p>
+    </article>
 
-      <article class="metodo" id="mSom">
-        <h3>Sombra + TWI <small>opcional · linterna a un lado</small></h3>
-        <img id="somImg" alt="Mapa de profundidad de la sombra" hidden>
-        <ul class="datos" id="somDatos"></ul>
-        <details class="subir" id="somSubir">
-          <summary>Añadir foto con linterna</summary>
-          <ol class="ayuda">
-            <li>Misma posición que la foto «estado», con <b>un TWI en la mitad de abajo</b>.</li>
-            <li>Otra persona ilumina con una linterna <b>desde un lado, a unos 45°</b>, perpendicular a los surcos.</li>
-            <li>Opcional: otra foto con la linterna al lado contrario (detecta feathering).</li>
-          </ol>
-          <form id="somForm">
-            <label>Linterna (obligatoria)<input type="file" name="linterna" accept="image/*" capture="environment" required></label>
-            <label>Linterna al otro lado (opcional)<input type="file" name="linterna2" accept="image/*" capture="environment"></label>
-            <label>Lado de la linterna
-              <select name="lado"><option value="auto">detectar</option><option value="left">izquierda</option><option value="right">derecha</option></select>
-            </label>
-            <button class="btn" type="submit" id="somBtn">Analizar sombra</button>
-          </form>
-        </details>
-      </article>
-    </div>
+    <!-- 2. visión clásica: de dónde sale la medida -->
+    <article class="metodo bloque" id="mSil">
+      <h3>Visión clásica · cuánto está desgastada <span class="sello">medida principal</span>
+        <small>Con la rueda de pie, el borde superior de la banda se ve de perfil: cada ranura es una muesca y su
+          altura es la profundidad. La escala sale del ancho de la rueda (medida del flanco).</small></h3>
+      <p class="paso">1 · Zona de la foto de donde sale la medida</p>
+      <img id="recImg" alt="Foto con el recorte analizado marcado" hidden>
+      <img id="fotoImg" alt="Foto de la banda" hidden>
+      <p class="paso" id="pasoSil">2 · Recorte ampliado: silueta (rojo), línea base (azul) y muescas medidas</p>
+      <img id="silImg" alt="Silueta superior con las muescas medidas" hidden>
+      <p class="paso" id="pasoPerfil">3 · Profundidad a lo ancho de la banda, por secciones</p>
+      <div id="perfil" class="perfil" hidden></div>
+      <p class="vacio" id="silVacio">Falta la foto «estado» de esta rueda (hazla con la cámara de la app).</p>
+      <table class="ranuras" id="silTabla" hidden>
+        <thead><tr><th>Ranura</th><th>Sección</th><th>Profundidad</th><th>Estado</th></tr></thead><tbody></tbody>
+      </table>
+      <ul class="datos" id="silDatos"></ul>
+      <p class="nota">Validación: con muescas de profundidad conocida, error medio de 0,03 mm. En fotos reales falta
+        compararlo con el profundímetro; la escala depende del ancho de sección (±5-10 %).</p>
+      <button class="btn sec" id="silBtn" type="button">Reanalizar</button>
+    </article>
+
+    <!-- 4. conclusión: estado + recomendación + motivo -->
+    <section class="conclusion" id="fConc" hidden>
+      <p class="conc-tit"><span class="badge" id="cBadge"></span> <b id="cTitulo"></b></p>
+      <p id="cPred"></p>
+      <h4>Recomendación</h4>
+      <p id="cRec"></p>
+      <h4>Motivo</h4>
+      <p id="cMot"></p>
+    </section>
 
     <div class="caja motivos" id="fMotivos" hidden></div>
-    <div class="caja recs" id="fRecs" hidden></div>
+
+    <!-- 5. opcional: sombra + TWI (plegado) -->
+    <details class="metodo bloque opcional" id="mSom">
+      <summary>Opcional · medir con linterna (sombra + TWI)</summary>
+      <img id="somImg" alt="Mapa de profundidad de la sombra" hidden>
+      <ul class="datos" id="somDatos"></ul>
+      <div id="somSubir">
+        <ol class="ayuda">
+          <li>Misma posición que la foto «estado», con <b>un TWI en la mitad de abajo</b>.</li>
+          <li>Otra persona ilumina con una linterna <b>desde un lado, a unos 45°</b>, perpendicular a los surcos.</li>
+          <li>Opcional: otra foto con la linterna al lado contrario (detecta feathering).</li>
+        </ol>
+        <form id="somForm">
+          <label>Linterna (obligatoria)<input type="file" name="linterna" accept="image/*" capture="environment" required></label>
+          <label>Linterna al otro lado (opcional)<input type="file" name="linterna2" accept="image/*" capture="environment"></label>
+          <label>Lado de la linterna
+            <select name="lado"><option value="auto">detectar</option><option value="left">izquierda</option><option value="right">derecha</option></select>
+          </label>
+          <button class="btn" type="submit" id="somBtn">Analizar sombra</button>
+        </form>
+      </div>
+    </details>
 
     <div class="caja gauge">
       <label for="gMm">Medida del profundímetro (mm)</label>
@@ -87,6 +119,6 @@
     <p class="sub" id="fAct"></p>
   </section>
 </main>
-<script src="static/estado.js?v=1"></script>
+<script src="static/estado.js?v=3"></script>
 </body>
 </html>

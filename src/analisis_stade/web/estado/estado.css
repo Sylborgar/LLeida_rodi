@@ -80,3 +80,30 @@ form input, form select, .gauge input, .gauge select { display: block; width: 10
 .gauge .fila { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
 .gauge input, .gauge select { margin-top: 6px; }
 .aviso { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); padding: 12px; color: var(--suave); margin-bottom: 12px; }
+
+/* bloques de la ficha (v3): mapa, visión clásica, sombra, conclusión */
+.bloque { margin-top: 12px; }
+.sello { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--ok); color: #fff;
+  font-size: .72rem; font-weight: 700; vertical-align: middle; }
+.nota { color: var(--apagado); font-size: .8rem; margin: 4px 0 8px; }
+.perfil { background: var(--superficie); border: 1px solid var(--borde); border-radius: 8px; margin-bottom: 8px; padding: 4px; }
+.perfil svg { display: block; width: 100%; height: auto; }
+.ranuras { width: 100%; border-collapse: collapse; font-size: .9rem; margin: 4px 0 6px; }
+.ranuras th, .ranuras td { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--borde); }
+.ranuras th { color: var(--apagado); font-weight: 600; }
+.ranuras .pt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.conclusion { margin-top: 14px; border-radius: var(--radio); padding: 14px; background: var(--elevado); border-left: 6px solid var(--nada); }
+.conclusion.ilegal { border-left-color: var(--ilegal); } .conclusion.cambiar { border-left-color: var(--cambiar); }
+.conclusion.planificar { border-left-color: var(--plan); } .conclusion.correcto { border-left-color: var(--ok); }
+.conclusion p { margin-bottom: 8px; }
+.conclusion h4 { font-size: .85rem; color: var(--amarillo); text-transform: uppercase; letter-spacing: .04em; margin-top: 6px; }
+.conc-tit { font-size: 1.1rem; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* v4: pasos de la visión clásica, aviso del mapa y sombra plegada */
+.paso { color: var(--amarillo); font-size: .82rem; font-weight: 600; margin: 8px 0 4px; }
+.advert { background: rgba(240,140,0,.12); border: 1px solid var(--cambiar); border-radius: 8px; padding: 6px 10px;
+  font-size: .82rem; color: var(--suave); margin: 4px 0 6px; }
+.opcional { margin-top: 14px; }
+.opcional > summary { cursor: pointer; color: var(--apagado); font-size: .9rem; }
+.opcional[open] > summary { color: var(--amarillo); margin-bottom: 8px; }
+.ranuras td.st { font-weight: 700; }
