@@ -192,7 +192,7 @@ if (!is_null($conn)) {
     };
     const COLORES = { rojo: "#e53935", amarillo: "#fbc02d", verde: "#43a047" };
 </script>
-<script src="assets/js/camara_ruedas.js?v=7"></script>
+<script src="assets/js/camara_ruedas.js?v=8"></script>
 
 </body>
 </html>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estado de la rueda · Rodi</title>
-<link rel="stylesheet" href="static/estado.css?v=5">
+<link rel="stylesheet" href="static/estado.css?v=6">
 </head>
 <body>
 <header class="cab" id="cab">
@@ -49,15 +49,25 @@
       <p class="escala-valor" id="fValor"></p>
     </div>
 
-    <!-- 1. mapa de calor -->
+    <!-- 1. mapas de calor -->
     <article class="metodo bloque" id="mMapa">
-      <h3>Mapa de calor del desgaste
-        <small>Fuente: <b>visión clásica</b> (silueta superior de la banda), sin modelos de IA. Cada ranura se mide;
-          entre ranuras y en los hombros el color está interpolado.</small></h3>
-      <img id="mapaImg" alt="Mapa de calor del desgaste sobre la foto de la banda" hidden>
+      <h3>Mapa de calor del desgaste · IA
+        <small>Modelo: <b id="iaModelo">Depth Anything V2 Small (profundidad monocular) + Roboflow tire-tread/5</b>.
+          La escala en mm sale del TWI (1,6 mm) que se ve en la foto.</small></h3>
+      <img id="iaImg" alt="Mapa de calor de Depth Anything sobre la foto" hidden>
+      <ul class="datos" id="iaDatos"></ul>
+      <p class="vacio" id="iaVacio"></p>
+      <button class="btn sec" id="iaBtn" type="button" hidden>Generar mapa con IA</button>
+      <p class="advert">⚠ <b>Orientativo, no es una medida.</b> Depth Anything no es métrico a la escala de un surco: en
+        nuestras pruebas el relieve cambia ×5 entre filas y los mm varían 1-2 mm según la resolución. Probado con una
+        sola rueda real y sin profundímetro; Roboflow solo da una etiqueta global. La medida que cuenta es la de la
+        visión clásica (abajo).</p>
+
+      <h3 style="margin-top:14px">Mapa por visión clásica
+        <small>Fuente: silueta superior de la banda, sin IA. Cada ranura se mide; entre ranuras y en los hombros el
+          color está interpolado y a lo largo de la banda no se mide.</small></h3>
+      <img id="mapaImg" alt="Mapa de calor de la visión clásica sobre la foto" hidden>
       <p class="vacio" id="mapaVacio">Sin mapa: la visión clásica no ha podido medir ninguna ranura en esta foto.</p>
-      <p class="advert">⚠ <b>Orientativo.</b> Validado solo con muescas sintéticas y una rueda real, sin medidas de
-        profundímetro. A lo largo de la banda no se mide: el color solo cambia a lo ancho.</p>
     </article>
 
     <!-- 2. visión clásica: de dónde sale la medida -->
@@ -129,6 +139,6 @@
     <p class="sub" id="fAct"></p>
   </section>
 </main>
-<script src="static/estado.js?v=4"></script>
+<script src="static/estado.js?v=5"></script>
 </body>
 </html>

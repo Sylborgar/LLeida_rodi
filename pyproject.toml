@@ -19,6 +19,8 @@ dependencies = [
 notebook = ["jupyterlab", "ipykernel", "matplotlib", "pandas", "plotly"]
 damage = ["ultralytics>=8.4", "huggingface_hub", "torch"]
 estado = ["scipy"]  # estado de la banda en la API (silueta + sombra/TWI); sin torch
+# mapa de calor con IA en la API (Depth Anything V2): torch CPU aparte (--index-url .../whl/cpu); Roboflow opcional
+mapa = ["transformers", "scipy", "inference-sdk"]
 stade = ["torch", "transformers", "scipy", "scikit-learn", "inference-sdk", "pymysql", "sqlalchemy", "joblib"]
 
 [build-system]

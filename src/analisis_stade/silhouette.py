@@ -86,8 +86,8 @@ def _locate(img: np.ndarray, p: SilParams) -> tuple[int, int, int, int]:
     y_top = int(np.argmax(jump)) + step // 2
 
     lab = cv2.cvtColor(cv2.GaussianBlur(img, (0, 0), 5), cv2.COLOR_BGR2LAB).astype(np.float32)
-    chroma = np.hypot(lab[..., 1] - 128, lab[..., 2] - 128)
-    neutral = median_filter(chroma, size=(1, 9)) <= p.chroma_max
+    chroma = median_filter(np.hypot(lab[..., 1] - 128, lab[..., 2] - 128), size=(1, 9))
+    neutral = chroma <= _chroma_thr(chroma, y_top, xc, H, W, p)
     # 1.º la croma (como siempre). Solo si no da una rueda con formato correcto (p. ej. suelo gris al lado de la
     # rueda, que también es neutro) se prueban máscaras de goma oscura; nunca sustituyen a una detección válida.
     best = _width_and_score(neutral, y_top, xc, H, p)
@@ -105,6 +105,16 @@ def _locate(img: np.ndarray, p: SilParams) -> tuple[int, int, int, int]:
         raise ValueError("no se encuentra la rueda (croma)")
     x_l, x_r, n_runs, score = best
     return y_top, x_l, x_r, n_runs, score, alt
+
+
+def _chroma_thr(chroma: np.ndarray, y_top: int, xc: int, H: int, W: int, p: SilParams) -> float:
+    """Umbral de «goma neutra» adaptado a la foto: con luz cálida los nervios gastados (gris claro) cogen algo de
+    color y un umbral fijo corta la rueda por la mitad. Percentil 98 de la goma del centro + margen, entre
+    chroma_max y 12 (el suelo beige o la madera están en 15-20; las sillas o la pintura, por encima de 40)."""
+    patch = chroma[min(H - 1, y_top + int(0.1 * H)): min(H, y_top + int(0.3 * H)), max(0, xc - W // 6): xc + W // 6]
+    if not patch.size:
+        return p.chroma_max
+    return float(np.clip(np.percentile(patch, 98) + 1.5, p.chroma_max, 12.0))
 
 
 def _dark_mask(L: np.ndarray, y_top: int, xc: int, H: int, W: int) -> np.ndarray:
@@ -481,7 +491,8 @@ def render_heatmap(image_path: str | Path, res: dict, path: str | Path, max_w: i
     w0 = max(1, x_r - x_l)
     xc = (x_l + x_r) // 2
     lab = cv2.cvtColor(cv2.GaussianBlur(img, (0, 0), 5), cv2.COLOR_BGR2LAB).astype(np.float32)
-    neutral = median_filter(np.hypot(lab[..., 1] - 128, lab[..., 2] - 128), size=(1, 9)) <= p.chroma_max
+    chroma = median_filter(np.hypot(lab[..., 1] - 128, lab[..., 2] - 128), size=(1, 9))
+    neutral = chroma <= _chroma_thr(chroma, y0, xc, H, W, p)
     # bordes de la goma: tramos por fila con un ancho plausible -> curva suave (grado 2); si no, rectángulo
     ys_c, ls, rs = [], [], []
     for y in range(y0 + int(0.03 * w0), H, 4):

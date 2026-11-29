@@ -43,13 +43,22 @@ class Guia(BaseModel):
     r: float | None = None
     ancho: float | None = None
     aspecto: float | None = None
+    # Solo para la banda (rol estado). La app dibuja, DENTRO del rectángulo, un trapecio con el arco de la corona
+    # arriba (la rueda de pie vista de frente: arriba más estrecha), la franja donde poner un TWI y los divisores
+    # de zona. El precheck sigue usando el rectángulo; el análisis usa el trapecio y la franja del TWI.
+    forma: Literal["banda"] | None = None
+    arriba: float | None = None          # ancho del trapecio arriba, en fracción del ancho del rectángulo
+    arco: float | None = None            # flecha del arco de arriba, en fracción del alto del rectángulo
+    twi: tuple[float, float] | None = None    # franja del TWI (y0, y1) en fracción del alto del rectángulo
+    zonas: tuple[float, float] | None = None  # divisores ZONA A | CENTRO | ZONA B, en fracción del ancho
 
 
 GUIAS: dict[Rol, Guia] = {
     Rol.RUEDA: Guia(tipo="circulo", r=0.42),
     Rol.MEDIDA: Guia(tipo="rect", ancho=0.9, aspecto=2.5),
     Rol.DOT: Guia(tipo="rect", ancho=0.9, aspecto=2.5),
-    Rol.ESTADO: Guia(tipo="rect", ancho=0.9, aspecto=0.8),  # banda de rodadura: alta, surcos en vertical
+    Rol.ESTADO: Guia(tipo="rect", ancho=0.9, aspecto=0.8,   # banda de rodadura: alta, surcos en vertical
+                     forma="banda", arriba=0.74, arco=0.035, twi=(0.58, 0.66), zonas=(1 / 3, 2 / 3)),
 }
 
 
@@ -63,6 +72,22 @@ def guia_px(guia: Guia, w: int, h: int) -> tuple[int, int, int, int] | tuple[flo
     x0, y0 = max(0, round(cx - aw / 2)), max(0, round(cy - ah / 2))
     x1, y1 = min(w, round(cx + aw / 2)), min(h, round(cy + ah / 2))
     return x0, y0, x1, y1
+
+
+def banda_px(guia: Guia, w: int, h: int) -> dict | None:
+    """Trapecio de la banda, franja del TWI y divisores de zona en px (mask_json del análisis), o None."""
+    if guia.forma != "banda":
+        return None
+    x0, y0, x1, y1 = guia_px(guia, w, h)
+    cx, aw, ah = (x0 + x1) / 2, x1 - x0, y1 - y0
+    ta = aw * (guia.arriba or 1.0) / 2
+    quad = [[cx - ta, y0], [cx + ta, y0], [x1, y1], [x0, y1]]
+    out = {"tread_quad_px": [[round(x), round(y)] for x, y in quad]}
+    if guia.twi:
+        out["twi_band_px"] = [round(y0 + guia.twi[0] * ah), round(y0 + guia.twi[1] * ah)]
+    if guia.zonas:
+        out["zone_dividers"] = list(guia.zonas)
+    return out
 
 
 def mascara(rol: Rol, w: int, h: int) -> np.ndarray:

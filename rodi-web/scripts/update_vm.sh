@@ -43,6 +43,10 @@ $GIT log --oneline "$ANTES..$DESPUES" || true
 
 banner "3/6 Dependencias y datos"
 .venv/bin/pip install -q -e . -e ".[estado]"
+# mapa de calor con IA (Depth Anything V2): torch CPU (si no está) + transformers; si falla, el resto sigue
+.venv/bin/python -c "import torch" 2>/dev/null || .venv/bin/pip install -q --index-url https://download.pytorch.org/whl/cpu torch   || echo "AVISO: no se pudo instalar torch (el mapa con IA no estará disponible)"
+.venv/bin/pip install -q -e ".[mapa]" || echo "AVISO: no se pudo instalar transformers (el mapa con IA no estará disponible)"
+mkdir -p data/.hf
 mkdir -p data/wheels/info data/wheels/processed data/wheels/labels data/stade
 chown -R www-data:www-data data && chmod -R 775 data
 

@@ -11,6 +11,7 @@ const TXT = { ilegal: "ILEGAL", cambiar: "CAMBIAR", planificar: "PLANIFICAR", co
 const LEGAL = { CUMPLE: "cumple el mínimo legal", NO_CUMPLE: "NO cumple el mínimo legal", DUDOSO: "dudoso respecto al mínimo legal" };
 const ZONA = { zone_a: "A", center: "C", zone_b: "B" };
 let sel = q.get("pos"), resumen = null;
+const iaPedido = {};   // una petición automática del mapa con IA por rueda
 
 const COLOR = { ilegal: "#e5484d", cambiar: "#f08c00", planificar: "#F6D000", correcto: "#30a46c" };
 const $ = id => document.getElementById(id);
@@ -149,7 +150,32 @@ async function cargarFicha(datos) {
   }
 
   const img = f.imagenes || {};
-  // mapa de calor (orientativo)
+  // mapa de calor con IA (Depth Anything + Roboflow): se genera solo la 1.ª vez que se abre la rueda
+  const ia = f.mapa_ia;
+  $("iaImg").hidden = !img.mapa_ia;
+  if (img.mapa_ia) $("iaImg").src = new URL(img.mapa_ia, API) + "?t=" + Date.now();
+  const idd = $("iaDatos"); idd.textContent = "";
+  if (ia) {
+    const z = ia.depth_mm || {};
+    if (Object.values(z).some(v => v !== null && v !== undefined)) {
+      const li = el("li"); li.append("Zonas (orientativo) ", el("b", Object.keys(ZONA).map(k => ZONA[k] + " " + fmt(z[k])).join(" · ") + " mm"));
+      idd.append(li);
+    }
+    if (ia.roboflow && ia.roboflow.class) idd.append(el("li", `Roboflow: ${ia.roboflow.class} (confianza ${Math.round((ia.roboflow.confidence || 0) * 100)} %)`));
+    if (ia.relativo) idd.append(el("li", "Mapa RELATIVO: el pipeline no ha podido dar mm con esta foto; el color solo compara zonas de la misma banda (rojo = menos relieve)."));
+    idd.append(el("li", `Confianza ${fmt(ia.confidence)}` + (ia.reason ? " · " + ia.reason : "")));
+  }
+  $("iaVacio").hidden = !!img.mapa_ia;
+  $("iaVacio").textContent = !f.mapa_ia_disponible ? "El mapa con IA no está instalado en este servidor (Depth Anything necesita torch y transformers)."
+    : !f.fotos.estado ? "Falta la foto «estado»." : (ia ? "No se pudo generar el mapa con esta foto." : "Generando el mapa con IA…");
+  $("iaBtn").hidden = !(f.mapa_ia_disponible && f.fotos.estado);
+  $("iaBtn").textContent = ia ? "Regenerar mapa con IA" : "Generar mapa con IA";
+  if (f.mapa_ia_disponible && f.fotos.estado && !ia && !iaPedido[sel]) {
+    iaPedido[sel] = true;
+    accion($("iaBtn"), () => api(`${encodeURIComponent(CAP)}/${sel}/mapa_ia`, { method: "POST" }));
+  }
+
+  // mapa de calor (visión clásica, orientativo)
   $("mapaImg").hidden = !img.heatmap;
   if (img.heatmap) $("mapaImg").src = new URL(img.heatmap, API) + "?t=" + Date.now();
   $("mapaVacio").hidden = !!img.heatmap;
@@ -242,6 +268,9 @@ async function accion(btn, fn) {
   catch (e) { alert("Error: " + e.message); }
   finally { btn.disabled = false; btn.textContent = t; }
 }
+
+$("iaBtn").addEventListener("click", () => accion($("iaBtn"), () =>
+  api(`${encodeURIComponent(CAP)}/${sel}/mapa_ia`, { method: "POST" })));
 
 $("silBtn").addEventListener("click", () => accion($("silBtn"), () =>
   api(`${encodeURIComponent(CAP)}/${sel}/silueta`, { method: "POST" })));

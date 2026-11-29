@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import logging
 import re
 import threading
@@ -35,7 +36,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from read_flanc.config import ETIQUETAS_DIR, INFO_DIR, POSICIONES, PROCESADAS_DIR, Rol
+from read_flanc.config import DATA_DIR, ETIQUETAS_DIR, INFO_DIR, POSICIONES, PROCESADAS_DIR, Rol
 from read_flanc.precheck import GUIAS, guia_px
 
 log = logging.getLogger("rodi.estado")
@@ -131,11 +132,16 @@ def _run_silueta(captura: str, pos: str, est: dict, flanco: dict) -> dict:
 
 
 def _mask_guia(img_path: Path) -> dict | None:
-    """Contorno de la banda = la guía rectangular que la app dibuja para el rol estado."""
+    """Contorno de la banda = la guía que la app dibuja para el rol estado (trapecio + franja del TWI)."""
+    from read_flanc.precheck import banda_px
+
     img = cv2.imread(str(img_path))
     if img is None:
         return None
     h, w = img.shape[:2]
+    m = banda_px(GUIAS[Rol.ESTADO], w, h)
+    if m:
+        return m
     x0, y0, x1, y1 = guia_px(GUIAS[Rol.ESTADO], w, h)
     return {"tread_quad_px": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]}
 
@@ -159,6 +165,7 @@ def _ficha(captura: str, pos: str, est: dict | None = None, reanalizar: bool = T
     for nombre, ok in (("estado", _foto_banda(captura, pos)), ("silueta", (_out(captura, pos) / "estado_silueta.png").is_file()),
                        ("heatmap", (_out(captura, pos) / "estado_heatmap.png").is_file()),
                        ("recorte", (_out(captura, pos) / "estado_recorte.png").is_file()),
+                       ("mapa_ia", (_out(captura, pos) / "mapa_ia" / "overlay.png").is_file()),
                        ("linterna", _foto(captura, pos, "estado_linterna")),
                        ("sombra", (_out(captura, pos) / "sombra" / "overlay.png").is_file()),
                        ("sombra_debug", (_out(captura, pos) / "sombra" / "shadow_debug.png").is_file())):
@@ -167,13 +174,113 @@ def _ficha(captura: str, pos: str, est: dict | None = None, reanalizar: bool = T
     return {"captura": captura, "posicion": pos, **f, "profundimetro": est.get("profundimetro"),
             "confirmado": bool(est.get("confirmado")), "actualizado": est.get("actualizado"),
             "fotos": {"estado": bool(_foto_banda(captura, pos)), "linterna": bool(_foto(captura, pos, "estado_linterna"))},
-            "imagenes": imgs}
+            "imagenes": imgs, "mapa_ia": est.get("mapa_ia"), "mapa_ia_disponible": mapa_ia_disponible()}
 
 
 # --- endpoints ---------------------------------------------------------------------
 @router.get("/", include_in_schema=False)
 def pagina():
     return FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-store"})
+
+
+# --- mapa de calor con IA (Depth Anything V2 + Roboflow) · orientativo, no entra en la fusión ------------------
+MAPA_IA_MODELO = "Depth Anything V2 Small (profundidad monocular) + Roboflow tire-tread/5 (estado global)"
+
+
+def mapa_ia_disponible() -> bool:
+    import importlib.util
+
+    return all(importlib.util.find_spec(m) is not None for m in ("torch", "transformers", "scipy"))
+
+
+def _run_mapa_ia(captura: str, pos: str, est: dict) -> dict:
+    foto = _foto_banda(captura, pos)
+    if foto is None:
+        raise HTTPException(404, "Falta la foto «estado» (banda de rodadura) de esta rueda")
+    if not mapa_ia_disponible():
+        raise HTTPException(503, "El mapa con IA no está instalado en el servidor (falta torch/transformers)")
+    # el servicio corre como www-data: el modelo (~100 MB, se baja la 1.ª vez) se guarda en data/.hf
+    os.environ.setdefault("HF_HOME", str(DATA_DIR / ".hf"))
+    from analisis_stade import config as SC
+    from analisis_stade.pipeline import analyze_safe as mono
+
+    out = _out(captura, pos) / "mapa_ia"
+    out.mkdir(parents=True, exist_ok=True)
+    with _lock:
+        r = mono(str(foto), photo_id=f"{captura}_{pos}", tire_position=pos, out_dir=out,
+                 use_roboflow=bool(SC.ROBOFLOW_API_KEY))
+    relativo = False
+    if not (out / "overlay.png").is_file():
+        # el pipeline no publica mm (no resuelve bien los surcos): mapa RELATIVO del relieve, sin escala
+        try:
+            relativo = _mapa_relativo(foto, out / "overlay.png")
+        except Exception:                                   # noqa: BLE001 - orientativo
+            log.exception("mapa relativo")
+    rf = (r.get("rf_state") or {}).get("global") or {}
+    est["mapa_ia"] = {"relativo": relativo, "modelo": MAPA_IA_MODELO, "depth_mm": r.get("depth_mm"), "status": r.get("status"),
+                      "confidence": r.get("confidence"), "method": r.get("method"),
+                      "roboflow": rf or None, "reason": r.get("reason"), "warnings": r.get("warnings", []),
+                      "fecha": datetime.now().isoformat(timespec="seconds")}
+    return est
+
+
+def _mapa_relativo(foto: Path, path: Path) -> bool:
+    """Relieve local de Depth Anything sobre la rueda, normalizado dentro de la propia banda: rojo = menos
+    relieve (surcos menos marcados) que el resto, verde = más. Sin mm: solo compara zonas de la misma foto."""
+    from analisis_stade.depth import depth_anything as DA
+
+    img = cv2.imread(str(foto))
+    if img is None:
+        return False
+    H, W = img.shape[:2]
+    d, _ = DA.predict(img, 770)
+    d = cv2.normalize(d.astype(np.float32), None, 0, 1, cv2.NORM_MINMAX)
+    _, m = cv2.threshold((d * 255).astype(np.uint8), 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    if n <= 1:
+        return False
+    tire = lab == (1 + int(np.argmax(st[1:, cv2.CC_STAT_AREA])))
+    k = max(15, int(0.035 * W))                                      # fuera el contorno: no es relieve de surcos
+    tire = cv2.erode(tire.astype(np.uint8), np.ones((k, k), np.uint8)) > 0
+    # relieve de los surcos: a cada fila se le quita su curva (el cilindro) con un polinomio de grado 4 y luego
+    # un paso alto suave; si no, los bordes de la rueda salen como «mucho relieve» por la curvatura
+    hp = np.zeros_like(d)
+    xs = np.linspace(-1, 1, W)                                      # x normalizada: polyfit bien condicionado
+    for y in range(0, H):
+        row = tire[y]
+        if row.sum() < 20:
+            continue
+        c = np.polyfit(xs[row], d[y, row], 4)
+        hp[y, row] = d[y, row] - np.polyval(c, xs[row])
+    hp = (hp - cv2.GaussianBlur(hp, (0, 0), max(3.0, W / 60))) * tire
+    sg = max(6.0, W / 25)
+    tw = cv2.GaussianBlur(tire.astype(np.float32), (0, 0), sg)
+    amp = np.sqrt(cv2.GaussianBlur(hp * hp, (0, 0), sg) / np.maximum(tw, 1e-3))   # media sin mezclar con el fondo
+    v = amp[tire]
+    if v.size < 100:
+        return False
+    lo, hi = np.percentile(v, 5), np.percentile(v, 95)
+    t = np.clip((amp - lo) / max(1e-6, hi - lo), 0, 1)
+    stops = [(0.0, (60, 60, 230)), (0.5, (0, 215, 245)), (1.0, (80, 175, 40))]   # BGR rojo -> amarillo -> verde
+    col = np.stack([np.interp(t, [a for a, _ in stops], [c[k] for _, c in stops]) for k in range(3)], -1)
+    out = img.astype(np.float32)
+    a = 0.45 * tire[..., None]
+    out = (out * (1 - a) + col * a).astype(np.uint8)
+    f = max(0.6, W / 1400)
+    cv2.rectangle(out, (0, 0), (W, int(46 * f)), (20, 20, 20), -1)
+    cv2.putText(out, "RELATIVO (Depth Anything, sin mm): rojo = menos relieve que el resto", (10, int(31 * f)),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.75 * f, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.imwrite(str(path), out)
+    return True
+
+
+@router.post("/{captura}/{pos}/mapa_ia")
+def mapa_ia(captura: str, pos: str) -> dict:
+    """Genera (o rehace) el mapa de calor con Depth Anything + Roboflow. Tarda 3-10 s (la 1.ª vez, más: descarga)."""
+    _validar(captura, pos)
+    est = _run_mapa_ia(captura, pos, _estado(captura, pos))
+    _guardar(captura, pos, est)
+    return _ficha(captura, pos, est, reanalizar=False)
 
 
 @router.post("/{captura}/{pos}/silueta")
@@ -270,7 +377,7 @@ def confirmar(captura: str, pos: str) -> dict:
 
 
 _IMGS = {"silueta": ("processed", "estado_silueta.png"), "heatmap": ("processed", "estado_heatmap.png"),
-         "recorte": ("processed", "estado_recorte.png"),
+         "recorte": ("processed", "estado_recorte.png"), "mapa_ia": ("processed", "mapa_ia/overlay.png"),
          "sombra": ("processed", "sombra/overlay.png"),
          "sombra_debug": ("processed", "sombra/shadow_debug.png")}
 

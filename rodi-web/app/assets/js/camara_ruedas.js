@@ -154,12 +154,83 @@ function anadirForma(path, guia) {
     if (guia.tipo === "circulo") {
         const r = guia.r * Math.min(W, H);
         path.arc(guia.cx * W, guia.cy * H, r, 0, Math.PI * 2);
+    } else if (guia.forma === "banda") {
+        const g = geomBanda(guia);
+        path.moveTo(g.xTL, g.y0);
+        path.quadraticCurveTo(g.cx, g.y0 - 2 * g.arco, g.xTR, g.y0);   // arco de la corona
+        path.lineTo(g.xBR, g.y1);
+        path.lineTo(g.xBL, g.y1);
+        path.closePath();
     } else {
         const cx = guia.cx * W, cy = guia.cy * H;
         const ancho = guia.ancho * W;
         const alto = ancho / guia.aspecto;
         pathRectRedondeado(path, cx - ancho / 2, cy - alto / 2, ancho, alto, Math.min(28, alto * 0.14));
     }
+}
+
+// Banda de rodadura (rol estado): trapecio dentro del rectángulo de la guía (misma geometría que la API)
+function geomBanda(guia) {
+    const W = canvas.width, H = canvas.height;
+    const cx = guia.cx * W, cy = guia.cy * H;
+    const ancho = Math.min(guia.ancho * W, W), alto = Math.min(ancho / guia.aspecto, H);
+    const y0 = Math.max(0, cy - alto / 2), y1 = Math.min(H, cy + alto / 2);
+    const ta = ancho * (guia.arriba || 1) / 2;
+    return { cx, y0, y1, alto: y1 - y0, arco: (guia.arco || 0) * (y1 - y0),
+             xTL: cx - ta, xTR: cx + ta, xBL: cx - ancho / 2, xBR: cx + ancho / 2 };
+}
+
+// x del borde izquierdo / derecho del trapecio a la altura y
+function bordeBanda(g, y, lado) {
+    const t = (y - g.y0) / Math.max(1, g.y1 - g.y0);
+    return lado < 0 ? g.xTL + (g.xBL - g.xTL) * t : g.xTR + (g.xBR - g.xTR) * t;
+}
+
+// Franja del TWI, divisores de zona y etiquetas encima de la guía de la banda
+function dibujarExtrasBanda(guia) {
+    const g = geomBanda(guia), W = canvas.width;
+    const fs = Math.max(14, Math.round(W * 0.03));
+    ctx.save();
+    ctx.lineWidth = Math.max(3, Math.round(W * 0.003));
+    ctx.setLineDash([fs * 0.7, fs * 0.5]);
+    // divisores ZONA A | CENTRO | ZONA B (siguen la perspectiva del trapecio)
+    ctx.strokeStyle = "rgba(48, 214, 120, 0.95)";
+    for (const f of (guia.zonas || [])) {
+        ctx.beginPath();
+        ctx.moveTo(g.xTL + (g.xTR - g.xTL) * f, g.y0 - g.arco);
+        ctx.lineTo(g.xBL + (g.xBR - g.xBL) * f, g.y1);
+        ctx.stroke();
+    }
+    // franja del TWI
+    if (guia.twi) {
+        const ya = g.y0 + guia.twi[0] * g.alto, yb = g.y0 + guia.twi[1] * g.alto;
+        const xa = bordeBanda(g, ya, -1) - fs * 0.3, xb = bordeBanda(g, yb, 1) + fs * 0.3;
+        ctx.fillStyle = "rgba(255, 214, 0, 0.16)";
+        ctx.fillRect(xa, ya, xb - xa, yb - ya);
+        ctx.strokeStyle = "rgba(255, 214, 0, 0.95)";
+        ctx.strokeRect(xa, ya, xb - xa, yb - ya);
+        etiqueta("◀ TWI aquí", Math.min(W - fs * 6.2, xb + fs * 0.4), (ya + yb) / 2, fs, "#FFD600");
+    }
+    ctx.setLineDash([]);
+    // etiquetas de zona abajo y consejo arriba
+    const zs = guia.zonas || [1 / 3, 2 / 3], yz = g.y1 - fs * 1.2;
+    const xz = f => g.xBL + (g.xBR - g.xBL) * f;
+    [["ZONA A", (0 + zs[0]) / 2], ["CENTRO", (zs[0] + zs[1]) / 2], ["ZONA B", (zs[1] + 1) / 2]]
+        .forEach(([t, f]) => etiqueta(t, xz(f), yz, fs * 0.85, "#30D678", true));
+    etiqueta("Arco de arriba = borde de la rueda, con fondo claro detrás", g.cx, Math.max(fs, g.y0 - g.arco - fs * 1.1),
+             fs * 0.7, "#FFFFFF", true);
+    ctx.restore();
+}
+
+function etiqueta(texto, x, y, fs, color, centrada) {
+    ctx.font = `700 ${Math.round(fs)}px "Fira Sans Condensed", system-ui, sans-serif`;
+    const w = ctx.measureText(texto).width, pad = fs * 0.35;
+    const x0 = centrada ? x - w / 2 : x;
+    ctx.fillStyle = "rgba(20, 20, 20, 0.75)";
+    ctx.fillRect(x0 - pad, y - fs * 0.75, w + 2 * pad, fs * 1.3);
+    ctx.fillStyle = color;
+    ctx.textBaseline = "middle";
+    ctx.fillText(texto, x0, y - fs * 0.1);
 }
 
 function dibujarMascara(guia, color, circuloDetectado) {
@@ -182,6 +253,7 @@ function dibujarMascara(guia, color, circuloDetectado) {
     ctx.lineWidth = Math.max(6, Math.round(W * 0.004));
     ctx.strokeStyle = color;
     ctx.stroke(pBorde);
+    if (guia.forma === "banda") dibujarExtrasBanda(guia);
 
     // Rueda detectada: línea fina blanca semitransparente
     if (circuloDetectado && Array.isArray(circuloDetectado) && circuloDetectado.length === 3) {
