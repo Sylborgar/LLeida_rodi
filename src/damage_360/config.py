@@ -21,6 +21,10 @@ MODELS_DIR = Path(os.getenv("DAMAGE_MODELS_DIR", ROOT / "models" / "damage"))
 DATA_DIR = ROOT / "data" / "damage"
 RAW_VIDEO_DIR = DATA_DIR / "raw_video"
 RESULTS_DIR = DATA_DIR / "results"
+# Vídeos de demo que la web ofrece en un desplegable (sin subir nada) y caché de sus análisis
+DEMO_VIDEO_DIRS = [Path(p) for p in os.getenv("DAMAGE_DEMO_DIRS", "").split(os.pathsep) if p] or [
+    ROOT / "data" / "video_360", ROOT / "data" / "inspection_example"]
+DEMO_CACHE_DIR = DATA_DIR / "demo_cache"
 
 # --- Modelos -----------------------------------------------------------------
 DAMAGE_REPO, DAMAGE_FILE = "mitbersh/car-damage-segmentation", "damage_segmentation.pt"
@@ -95,7 +99,33 @@ GROUP_MAX_DIST = 0.25       # distancia máxima entre centros de bbox (normaliza
 MIN_FRAMES = 2              # vistas mínimas para aceptar un daño (quita reflejos)
 CLASS_MIN_FRAMES = {"glass_shatter": 8}   # los reflejos del parabrisas duran varios segundos
 MIN_SCORE = 0.40            # conf_max · sqrt(min(1, n_frames/4)) mínima para salir en la ficha
+VIEWS_PER_DAMAGE = 3        # fotogramas por daño para la web y el informe (mejor + otros ángulos)
 MAX_DAMAGES = 8             # tope de daños en la ficha (los de mayor puntuación)
+
+# --- Juez Gemini (judge.py) ---------------------------------------------------
+# Revisa cada candidato y descarta los falsos positivos (juntas, reflejos, logotipos...).
+# Con el juez, el detector es más permisivo (más candidatos) y Gemini filtra.
+# Clave propia del vídeo (otro proyecto de Google, para no gastar la cuota de las ruedas); si no, la general
+GEMINI_KEY = os.getenv("DAMAGE_GEMINI_API_KEY") or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+JUDGE_ENABLED = os.getenv("DAMAGE_JUDGE", "1") == "1"          # necesita una clave de Gemini
+JUDGE_MODEL = os.getenv("DAMAGE_JUDGE_MODEL", "gemini-flash-latest")
+JUDGE_MODEL_FALLBACK = os.getenv("DAMAGE_JUDGE_MODEL_FALLBACK", "gemini-flash-lite-latest")
+# Los golpes son lo que Gemini más se inventa (reflejos, la silueta de quien graba): piden más seguridad
+JUDGE_MIN_CONF_CLASS = {"dent": 0.85}
+JUDGE_MIN_CONF = 0.6            # seguridad mínima de Gemini para aceptar un daño
+JUDGE_WORKERS = 2               # llamadas en paralelo (más = más 429/503)
+JUDGE_RETRY_WAIT_S = 4.0        # pausa antes de reintentar un candidato que falló
+JUDGE_CONF_SCALE = 0.8          # con juez, umbrales de confianza del detector × esto
+JUDGE_CANDIDATE_MIN_SCORE = 0.25
+JUDGE_MAX_CANDIDATES = 14       # tope de llamadas a Gemini por vídeo
+# Demo con rayadas simuladas con rotulador/cinta negra: Gemini las cuenta como 'scratch'.
+JUDGE_DEMO_BLACK_MARKS = os.getenv("DAMAGE_DEMO_BLACK_MARKS", "0") == "1"
+# Gemini como segundo detector sobre fotogramas clave (gemini_scan.py): encuentra lo que YOLO no ve
+GEMINI_SCAN_ENABLED = os.getenv("DAMAGE_GEMINI_SCAN", "1") == "1"   # solo si el juez está activo
+GEMINI_SCAN_FRAMES = 12         # fotogramas clave por vuelta (uno cada ~30°): 12 llamadas
+GEMINI_SCAN_MIN_CONF = 0.7      # seguridad mínima de Gemini para un hallazgo propio
+# Vídeos de demo (por nombre) que activan solos las marcas negras: los que contengan alguna de estas palabras
+DEMO_MARKS_VIDEOS = [w.strip().lower() for w in os.getenv("DAMAGE_DEMO_MARKS_VIDEOS", "marcas,marks").split(",") if w.strip()]
 
 # --- Traducciones ------------------------------------------------------------
 # Nombre del modelo -> clase canónica

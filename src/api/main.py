@@ -17,6 +17,9 @@ Lectura de la rueda (Gemini Flash, cuando ya están las fotos medida + dot [+ ru
   PUT  /capturas/{captura}/ruedas/{posicion}/lectura   {"valores": {"dot": "DOT ..."}} -> el técnico confirma o corrige
   GET  /confianza/umbrales                               -> umbrales y colores de alta / media / baja
 
+Daños en vídeo 360° (api/damage.py): POST /damage/analyze (subida o vídeo de demo), GET /damage/{id}/status,
+  GET /damage/{id}, GET /damage/demo-videos, visor 3D en /damage/viewer/
+
 Estado de la banda / profundidad del dibujo (api/estado.py): silueta (foto estado) + sombra con linterna +
   fusión. GET /estado/{captura}, GET /estado/{captura}/{pos}, página en /estado/?captura=...
 
@@ -47,6 +50,11 @@ if origenes := [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o
     app.add_middleware(CORSMiddleware, allow_origins=origenes, allow_methods=["*"], allow_headers=["*"])
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
+
+# Daños en vídeo 360° (/damage/..., visor 3D en /damage/viewer/). Ver api/damage.py.
+from api.damage import install as _install_damage  # noqa: E402
+
+_install_damage(app)
 
 # Estado de la banda (profundidad: silueta + sombra/TWI, /estado/...). Ver api/estado.py.
 from api.estado import install as _install_estado  # noqa: E402

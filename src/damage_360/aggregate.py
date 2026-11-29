@@ -25,8 +25,20 @@ def frame_score(d: dict) -> float:
     return d["conf"] * (0.5 + 0.5 * centered) * (0.4 + 0.6 * size)
 
 
+def _views(ds: list[dict], best: dict, n: int = C.VIEWS_PER_DAMAGE, min_gap_s: float = 0.4) -> list[dict]:
+    """Mejor vista + otras de fotogramas separados en el tiempo (otros ángulos del mismo daño)."""
+    out = [best]
+    for d in sorted(ds, key=frame_score, reverse=True):
+        if len(out) >= n:
+            break
+        if all(abs(d["t"] - o["t"]) >= min_gap_s for o in out):
+            out.append(d)
+    return sorted(out, key=lambda d: d["t"])
+
+
 def group(dets: list[dict], max_gap: float = C.GROUP_MAX_GAP_S, max_dist: float = C.GROUP_MAX_DIST,
-          min_frames: int = C.MIN_FRAMES, max_damages: int = C.MAX_DAMAGES) -> list[dict]:
+          min_frames: int = C.MIN_FRAMES, max_damages: int = C.MAX_DAMAGES,
+          min_score: float = C.MIN_SCORE) -> list[dict]:
     """dets: detecciones ya asignadas a pieza ({frame, t, part, class, conf, uv, area, azimuth, ...}).
 
     1. Pistas por pieza: misma pieza, <= max_gap s y centro cercano (la clase puede variar
@@ -74,14 +86,35 @@ def group(dets: list[dict], max_gap: float = C.GROUP_MAX_GAP_S, max_dist: float 
             "assign": best.get("assign"),
             "relabeled_from": sorted({d["relabeled_from"] for d in ds if d.get("relabeled_from")}),
             "_best": best,
+            "_views": _views(same, best),
         })
     # ranking: confianza máxima reforzada por nº de vistas
     for g in out:
         g["score"] = round(g["confidence"] * math.sqrt(min(1.0, g["n_frames"] / 4)), 3)
-    out = [g for g in out if g["score"] >= C.MIN_SCORE]
+    out = [g for g in out if g["score"] >= min_score]
     out.sort(key=lambda g: g["score"], reverse=True)
-    out = out[:max_damages]
-    out.sort(key=lambda g: g["time_s"][0])  # numeración en el orden de la vuelta
+    return renumber(out[:max_damages])
+
+
+def renumber(groups: list[dict], max_damages: int | None = None) -> list[dict]:
+    """Funde duplicados (misma pieza y clase, p.ej. tras corregir el juez), recorta y numera
+    en el orden de la vuelta."""
+    best: dict[tuple, dict] = {}
+    for g in groups:
+        k = (g["part"], g["class"])
+        if k not in best:
+            best[k] = g
+        else:
+            a = best[k]
+            keep, other = (a, g) if a["confidence"] >= g["confidence"] else (g, a)
+            keep["frames"] = sorted(set(keep["frames"]) | set(other["frames"]))
+            keep["n_frames"] = len(keep["frames"])
+            keep["time_s"] = [min(a["time_s"][0], g["time_s"][0]), max(a["time_s"][1], g["time_s"][1])]
+            best[k] = keep
+    out = sorted(best.values(), key=lambda g: g.get("score", 0), reverse=True)
+    if max_damages is not None:
+        out = out[:max_damages]
+    out.sort(key=lambda g: g["time_s"][0])
     for i, g in enumerate(out, 1):
         g["id"] = i
     return out

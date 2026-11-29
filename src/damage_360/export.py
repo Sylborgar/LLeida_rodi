@@ -81,7 +81,8 @@ def fitxa_text(doc: dict) -> str:
 
 
 def write_session(out_dir: Path, session: str, video: str, groups: list[dict], images: dict[int, np.ndarray],
-                  views: dict[str, np.ndarray], model_names: dict, warnings: list[str], meta: dict) -> dict:
+                  views: dict[str, np.ndarray], model_names: dict, warnings: list[str], meta: dict,
+                  rejected: list[dict] | None = None) -> dict:
     """Escribe todo y devuelve el documento damages.json."""
     out_dir = Path(out_dir)
     crops = out_dir / "crops"
@@ -94,6 +95,12 @@ def write_session(out_dir: Path, session: str, video: str, groups: list[dict], i
         base = f"dmg_{n:03d}"
         cv2.imwrite(str(crops / f"{base}.jpg"), _mark(img, best["bbox"], n, 1.4, best.get("contour")), JPEG)
         cv2.imwrite(str(crops / f"{base}_zoom.jpg"), _zoom(img, best["bbox"], n, best.get("contour")), JPEG)
+        shots = []
+        for k, v in enumerate(g.get("_views", [best]), 1):  # el mismo daño en varios fotogramas
+            name = f"crops/{base}_v{k}.jpg"
+            cv2.imwrite(str(out_dir / name), _mark(images[v["frame"]], v["bbox"], n, 1.4, v.get("contour")), JPEG)
+            shots.append({"image": name, "frame": v["frame"], "time_s": round(v["t"], 1),
+                          "confidence": round(v["conf"], 3), "best": v is best})
         damages.append({
             "id": n, "class": g["class"], "label_ca": C.CLASS_CA.get(g["class"], g["class"]),
             "part": g["part"], "part_ca": C.PART_CA.get(g["part"], g["part"]),
@@ -105,18 +112,30 @@ def write_session(out_dir: Path, session: str, video: str, groups: list[dict], i
             "frames": g["frames"],
             # extra (informe / visor)
             "zoom_frame": f"crops/{base}_zoom.jpg",
+            "shots": shots,
             "time_s": g["time_s"], "mean_conf": g["mean_conf"], "score": g["score"],
             "color": C.CLASS_COLOR.get(g["class"], "#e4572e"),
             "meshes": C.PART_TO_MESH.get(g["part"], []),
             "assign": g["assign"], "relabeled_from": g["relabeled_from"],
+            "model_confidence": g.get("model_confidence", g["confidence"]),
+            "judge": g.get("judge"),
         })
+    # Descartados por el juez: se guardan con su foto y el motivo (transparencia / depuración)
+    rej_out = []
+    for i, g in enumerate(rejected or [], 1):
+        best = g["_best"]
+        name = f"crops/rej_{i:03d}.jpg"
+        cv2.imwrite(str(out_dir / name), _mark(images[best["frame"]], best["bbox"], i, 1.4, best.get("contour")), JPEG)
+        rej_out.append({"class": g["class"], "part": g["part"], "label_es": C.CLASS_ES.get(g["class"], g["class"]),
+                        "part_es": C.PART_ES.get(g["part"], g["part"]), "confidence": g["confidence"],
+                        "time_s": g["time_s"], "image": name, "judge": g.get("judge")})
     view_paths = {}
     for k, im in views.items():
         cv2.imwrite(str(crops / f"view_{k}.jpg"), im, JPEG)
         view_paths[k] = f"crops/view_{k}.jpg"
     doc = {"session": session, "video": video, "created_at": datetime.now().isoformat(timespec="seconds"),
            "models": model_names, "damages": damages, "warnings": warnings,
-           "views": view_paths, "meta": meta}
+           "views": view_paths, "meta": meta, "rejected": rej_out}
     (out_dir / "damages.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
     (out_dir / "fitxa.txt").write_text(fitxa_text(doc), encoding="utf-8")
     return doc

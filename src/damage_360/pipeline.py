@@ -11,7 +11,7 @@ from typing import Callable
 import cv2
 import numpy as np
 
-from . import aggregate, assign, detect, export, models, video
+from . import aggregate, assign, detect, export, gemini_scan, judge, models, video
 from . import config as C
 
 log = logging.getLogger("rodi.damage")
@@ -27,19 +27,54 @@ def _contour(mask: np.ndarray) -> list[list[int]] | None:
     return c.reshape(-1, 2).tolist()
 
 
+def save_judge_input(out_dir: Path, cands: list[dict], images: dict, kframes=(), kresults=()) -> None:
+    """Lo que ven el juez y el escáner Gemini (para repetirlos sin YOLO: scripts/eval_damage.py)."""
+    import copy
+    import pickle
+
+    used = {v["frame"] for g in cands for v in [g["_best"], *g.get("_views", [])]}
+    kres = [{"car_area": r["car_area"],
+             "parts": [{**{k: v for k, v in p.items() if k != "mask"}, "mask_bits": np.packbits(p["mask"]),
+                        "mask_shape": p["mask"].shape} for p in r["parts"]]} for r in kresults]
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with open(out_dir / "_judge_input.pkl", "wb") as f:
+        pickle.dump({"cands": copy.deepcopy(cands), "images": {k: images[k] for k in used},
+                     "kframes": list(kframes), "kresults": kres}, f)
+
+
+def load_judge_input(out_dir: Path) -> tuple[list[dict], dict, list, list]:
+    import pickle
+
+    with open(Path(out_dir) / "_judge_input.pkl", "rb") as f:
+        d = pickle.load(f)
+    for r in d.get("kresults", []):
+        for p in r["parts"]:
+            n = int(np.prod(p["mask_shape"]))
+            p["mask"] = np.unpackbits(p.pop("mask_bits"))[:n].reshape(p.pop("mask_shape")).astype(bool)
+    return d["cands"], d["images"], d.get("kframes", []), d.get("kresults", [])
+
+
 def session_id(video_path: str | Path) -> str:
     stem = re.sub(r"[^A-Za-z0-9_-]", "_", Path(video_path).stem)[:40]
     return f"{stem}_{datetime.now():%Y%m%d_%H%M%S}"
 
 
 def run(video_path: str | Path, out_dir: str | Path, session: str | None = None, fps: float = C.SAMPLE_FPS,
-        conf: float = C.DAMAGE_CONF, scales: tuple[int, ...] = C.DAMAGE_SCALES, debug: bool = False, raw: bool = False,
+        conf: float = C.DAMAGE_CONF, scales: tuple[int, ...] = C.DAMAGE_SCALES,
+        use_judge: bool | None = None, demo_marks: bool = C.JUDGE_DEMO_BLACK_MARKS, debug: bool = False, raw: bool = False,
         progress: Callable[[int, int], None] | None = None) -> dict:
     """Ejecuta el pipeline completo y escribe la sesión en out_dir. Devuelve damages.json."""
     t0 = time.time()
     video_path, out_dir = Path(video_path), Path(out_dir)
     session = session or out_dir.name
     warnings: list[str] = []
+
+    if use_judge is None:
+        use_judge = judge.enabled()
+    elif use_judge and not judge.enabled():
+        warnings.append("Jutge Gemini demanat però no disponible (falta GEMINI_API_KEY o DAMAGE_JUDGE=0).")
+        use_judge = False
+    scale = C.JUDGE_CONF_SCALE if use_judge else 1.0
 
     frames, info = video.extract_frames(video_path, fps=fps)
     if not frames:
@@ -52,7 +87,7 @@ def run(video_path: str | Path, out_dir: str | Path, session: str | None = None,
 
     results = []
     for i, f in enumerate(frames):
-        res = detect.detect_frame(f.img, conf, scales)
+        res = detect.detect_frame(f.img, conf, scales, scale)
         f.part_azimuth = video.azimuth_from_parts(res["parts"])
         results.append(res)
         if progress:
@@ -69,7 +104,7 @@ def run(video_path: str | Path, out_dir: str | Path, session: str | None = None,
             cls, cf, rel = assign.check_class(d["class"], d["conf"], part)
             d["part"] = part
             why = ("class_part" if cls is None else "plate" if assign.near_plate(d, res["parts"])
-                   else "relabel_conf" if cf < C.CLASS_MIN_CONF.get(cls, conf) else None)
+                   else "relabel_conf" if cf < C.CLASS_MIN_CONF.get(cls, conf) * scale else None)
             if why:
                 d["dropped"] = why
                 res["dropped"].append(d)
@@ -86,7 +121,21 @@ def run(video_path: str | Path, out_dir: str | Path, session: str | None = None,
 
     for res in results:  # el overlay de debug enseña los descartados en gris
         res["damages"] = [d for d in res["damages"] if "dropped" not in d]
-    groups = aggregate.group(dets)
+    rejected: list[dict] = []
+    if use_judge:
+        cands = aggregate.group(dets, min_score=C.JUDGE_CANDIDATE_MIN_SCORE, max_damages=C.JUDGE_MAX_CANDIDATES)
+        kidx = gemini_scan.keyframes(frames, results) if C.GEMINI_SCAN_ENABLED else []
+        save_judge_input(out_dir, cands, images, [frames[i] for i in kidx], [results[i] for i in kidx])
+        groups, rejected, avisos = judge.judge(cands, images, demo=demo_marks)
+        warnings.extend(avisos)
+        if C.GEMINI_SCAN_ENABLED:  # lo que YOLO no ve (rayadas finas, marcas negras de la demo...)
+            found, imgs, avisos = gemini_scan.scan(frames, results, demo=demo_marks)
+            images.update(imgs)
+            warnings.extend(avisos)
+            groups += found
+        groups = aggregate.renumber(groups, C.MAX_DAMAGES)
+    else:
+        groups = aggregate.group(dets)
 
     # Vistas generales para la portada del informe: la más centrada en cada lado con el coche grande
     views = {}
@@ -111,9 +160,13 @@ def run(video_path: str | Path, out_dir: str | Path, session: str | None = None,
             "direction": direction, "raw_detections": len(dets),
             "dropped": sum(len(r["dropped"]) for r in results),
             "azimuth_source": "parts" if has_parts and direction != "?" else "time",
-            "processing_s": round(time.time() - t0, 1), "scales": list(scales)}
+            "processing_s": round(time.time() - t0, 1), "scales": list(scales),
+            "judge": {"enabled": use_judge, "model": C.JUDGE_MODEL if use_judge else None,
+                      "demo_black_marks": bool(use_judge and demo_marks),
+                      "candidates": len(groups) + len(rejected) if use_judge else None,
+                      "rejected": len(rejected) if use_judge else None}}
     doc = export.write_session(out_dir, session, video_path.name, groups, images, views,
-                               models.names(), warnings, meta)
+                               models.names(), warnings, meta, rejected=rejected)
     log.info("%s: %d daños (%d detecciones crudas) en %.0f s", session, len(doc["damages"]), len(dets),
              meta["processing_s"])
     return doc

@@ -79,7 +79,8 @@ def damages(img: np.ndarray, conf: float = C.DAMAGE_CONF, scales=C.DAMAGE_SCALES
     return found
 
 
-def detect_frame(img: np.ndarray, conf: float = C.DAMAGE_CONF, scales=C.DAMAGE_SCALES) -> dict:
+def detect_frame(img: np.ndarray, conf: float = C.DAMAGE_CONF, scales=C.DAMAGE_SCALES,
+                 conf_scale: float = 1.0) -> dict:
     """Todo lo de un fotograma. Los daños fuera del coche o diminutos se marcan como descartados."""
     car = car_mask(img)
     pts = parts(img)
@@ -91,7 +92,7 @@ def detect_frame(img: np.ndarray, conf: float = C.DAMAGE_CONF, scales=C.DAMAGE_S
     kept, dropped = [], []
     for d in damages(img, conf, scales):
         why = None
-        if d["conf"] < C.CLASS_MIN_CONF.get(d["class"], conf):
+        if d["conf"] < C.CLASS_MIN_CONF.get(d["class"], conf) * conf_scale:
             why = "conf"
         elif d["area"] < C.MIN_DAMAGE_AREA:
             why = "small"

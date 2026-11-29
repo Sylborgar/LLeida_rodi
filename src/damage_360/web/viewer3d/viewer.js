@@ -265,6 +265,9 @@ function select(d) {
   $('dImg').src = base + d.best_frame;
   $('dZoom').src = base + (d.zoom_frame ?? d.best_frame);
   $('dZoom').hidden = !d.zoom_frame;
+  $('dShots').innerHTML = (d.shots ?? []).map(s =>
+    `<figure><img src="${base + s.image}" alt="" loading="lazy"><figcaption>${mmss(s.time_s)}</figcaption></figure>`).join('');
+  $('dShots').querySelectorAll('img').forEach(im => im.onclick = () => open(im.src, '_blank'));
   $('detail').hidden = false;
   parent.postMessage({ type: 'rodi-damage-select', id: d.id }, '*');
   const th = THREE.MathUtils.degToRad(d.azimuth_deg), r = camera.position.distanceTo(controls.target);

@@ -1,7 +1,9 @@
 """Endpoints de daños en vídeo 360° (se montan en api/main.py con install(app)).
 
-  POST /damage/analyze          (multipart: video [, session=EXP-0003] [, wait=true])
-                                -> {session_id, status}  asíncrono: el análisis tarda 1-3 min en CPU
+  POST /damage/analyze          (multipart: video | demo=<nombre> [, session=EXP-0003] [, wait=true])
+                                -> {session_id, status}  asíncrono: el análisis tarda 1-3 min en CPU.
+                                   Con demo= no se sube nada y, si ese vídeo ya se analizó, sale al instante.
+  GET  /damage/demo-videos                         -> [{name, file, size_mb, duration_s, analyzed}]
   GET  /damage/{session_id}/status                 -> {status: processing|done|error, progress, ...}
   GET  /damage/sessions                            -> [{session_id, video, created_at, n_damages}]
   GET  /damage/{session_id}                        -> damages.json
@@ -53,7 +55,8 @@ def _write_status(session: str, **kw) -> None:
     tmp.replace(p)  # atómico: los otros workers nunca leen un JSON a medias
 
 
-def _run(session: str, video_path: Path) -> None:
+def _run(session: str, video_path: Path, cache_to: Path | None = None, use_judge: bool | None = None,
+         demo_marks: bool = False) -> None:
     from damage_360 import pipeline  # import perezoso: ultralytics/torch solo si se usa
 
     def progress(i: int, n: int) -> None:
@@ -62,28 +65,103 @@ def _run(session: str, video_path: Path) -> None:
 
     with _lock:
         try:
-            doc = pipeline.run(video_path, C.RESULTS_DIR / session, session=session, progress=progress)
+            doc = pipeline.run(video_path, C.RESULTS_DIR / session, session=session, progress=progress,
+                               use_judge=use_judge, demo_marks=demo_marks)
             _write_status(session, status="done", progress=1.0, n_damages=len(doc["damages"]))
+            if cache_to is not None:  # vídeo de demo: la próxima vez sale al instante
+                if cache_to.exists():
+                    shutil.rmtree(cache_to)
+                shutil.copytree(C.RESULTS_DIR / session, cache_to, ignore=shutil.ignore_patterns("status.json"))
         except Exception as e:  # vídeo ilegible, faltan pesos...
             log.exception("análisis de %s fallido", session)
             _write_status(session, status="error", error=str(e))
 
 
+def _demo_videos() -> dict[str, Path]:
+    """Vídeos de demo (C.DEMO_VIDEO_DIRS): nombre sin extensión -> ruta."""
+    out = {}
+    for d in C.DEMO_VIDEO_DIRS:
+        for p in sorted(Path(d).glob("*")):
+            if p.suffix.lower() in _VIDEO_EXT:
+                out.setdefault(p.stem, p)
+    return out
+
+
+def _marks_for(name: str) -> bool:
+    return any(w in name.lower() for w in C.DEMO_MARKS_VIDEOS)
+
+
+def _cache_dir(name: str, use_judge: bool, marks: bool) -> Path:
+    """La caché depende de cómo se analizó: con o sin juez, con o sin marcas negras."""
+    return C.DEMO_CACHE_DIR / f"{name}__judge{int(use_judge)}_marks{int(marks)}"
+
+
+def _from_cache(session: str, src: Path) -> bool:
+    """Copia el análisis guardado de un vídeo de demo a la sesión. False si no hay."""
+    if not (src / "damages.json").is_file():
+        return False
+    out = C.RESULTS_DIR / session
+    shutil.copytree(src, out)
+    doc = json.loads((out / "damages.json").read_text(encoding="utf-8"))
+    doc["session"] = session
+    (out / "damages.json").write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+    _write_status(session, status="done", progress=1.0, n_damages=len(doc["damages"]), video=doc.get("video"),
+                  cached=True)
+    return True
+
+
+def _judge_default() -> bool:
+    from damage_360 import judge
+    return judge.enabled()
+
+
+@router.get("/demo-videos")
+def demo_videos() -> list[dict]:
+    """Para el desplegable de la demo: vídeos 360° ya presentes en el servidor."""
+    import cv2
+
+    out = []
+    for name, p in _demo_videos().items():
+        cap = cv2.VideoCapture(str(p))
+        fps, n = cap.get(cv2.CAP_PROP_FPS) or 0, cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0
+        cap.release()
+        marks = _marks_for(name)
+        out.append({"name": name, "file": p.name, "size_mb": round(p.stat().st_size / 1e6, 1),
+                    "duration_s": round(n / fps, 1) if fps else None, "demo_marks": marks,
+                    "analyzed": (_cache_dir(name, _judge_default(), marks) / "damages.json").is_file()})
+    return out
+
+
 @router.post("/analyze")
-def analyze(video: UploadFile, session: str | None = Form(None), wait: bool = Form(False)) -> dict:
-    """Guarda el vídeo en data/damage/raw_video/ y lanza el pipeline en segundo plano.
+def analyze(video: UploadFile | None = None, demo: str | None = Form(None), session: str | None = Form(None),
+            wait: bool = Form(False), reuse: bool = Form(True), judge: bool | None = Form(None),
+            demo_marks: bool | None = Form(None)) -> dict:
+    """Analiza un vídeo subido (video) o uno de demo del servidor (demo=<nombre>), en segundo plano.
 
     session: id a reutilizar (p.ej. el código del expediente); si ya existía, se rehace.
+    reuse (solo demo): si ese vídeo de demo ya se analizó, copia el resultado al instante.
+    judge: revisar con Gemini (por defecto, si hay GEMINI_API_KEY).
+    demo_marks: las marcas negras (rotulador/cinta) cuentan como rayadas; por defecto, solo en los
+    vídeos de demo cuyo nombre lo indique (C.DEMO_MARKS_VIDEOS).
     wait=true: espera a que acabe (para scripts; detrás de Apache el proxy corta a los 120 s).
     """
     from damage_360 import pipeline
 
-    ext = Path(video.filename or "").suffix.lower() or ".mp4"
-    if ext not in _VIDEO_EXT and not (video.content_type or "").startswith("video/"):
-        raise HTTPException(415, "No es un vídeo")
+    if (video is None) == (demo is None):
+        raise HTTPException(400, "Manda un vídeo (video) o el nombre de uno de demo (demo), no los dos")
+    if demo is not None:
+        demos = _demo_videos()
+        if demo not in demos:
+            raise HTTPException(404, f"vídeo de demo desconocido; hay: {sorted(demos)}")
+        src_name = demos[demo].name
+    else:
+        src_name = video.filename or "video.mp4"
+        ext = Path(src_name).suffix.lower() or ".mp4"
+        if ext not in _VIDEO_EXT and not (video.content_type or "").startswith("video/"):
+            raise HTTPException(415, "No es un vídeo")
     if session is not None and not _ID.match(session):
         raise HTTPException(400, "session inválida (letras, números, - y _)")
-    session = session or pipeline.session_id(video.filename or "video")
+    session = session or pipeline.session_id(src_name)
     st = _status_path(session)
     if st.is_file():
         prev = json.loads(st.read_text(encoding="utf-8"))
@@ -93,16 +171,25 @@ def analyze(video: UploadFile, session: str | None = Form(None), wait: bool = Fo
     out = C.RESULTS_DIR / session
     if out.is_dir():
         shutil.rmtree(out)  # análisis nuevo: fuera crops/fichas antiguas
-    C.RAW_VIDEO_DIR.mkdir(parents=True, exist_ok=True)
-    dest = C.RAW_VIDEO_DIR / f"{session}{ext if ext in _VIDEO_EXT else '.mp4'}"
-    with dest.open("wb") as f:
-        shutil.copyfileobj(video.file, f)
-    _write_status(session, status="processing", progress=0.0, video=video.filename,
+    use_judge = _judge_default() if judge is None else (judge and _judge_default())
+    marks = bool(demo_marks) if demo_marks is not None else (demo is not None and _marks_for(demo))
+    cache_to = None
+    if demo is not None:
+        cache_to = _cache_dir(demo, use_judge, marks)
+        if reuse and _from_cache(session, cache_to):
+            return {"session_id": session, "status": "done", "cached": True}
+        dest = _demo_videos()[demo]
+    else:
+        C.RAW_VIDEO_DIR.mkdir(parents=True, exist_ok=True)
+        dest = C.RAW_VIDEO_DIR / f"{session}{ext if ext in _VIDEO_EXT else '.mp4'}"
+        with dest.open("wb") as f:
+            shutil.copyfileobj(video.file, f)
+    _write_status(session, status="processing", progress=0.0, video=src_name,
                   started_at=datetime.now().isoformat(timespec="seconds"))
     if wait:
-        _run(session, dest)
+        _run(session, dest, cache_to, use_judge, marks)
         return {"session_id": session, **json.loads(st.read_text(encoding="utf-8"))}
-    threading.Thread(target=_run, args=(session, dest), daemon=True).start()
+    threading.Thread(target=_run, args=(session, dest, cache_to, use_judge, marks), daemon=True).start()
     return {"session_id": session, "status": "processing"}
 
 

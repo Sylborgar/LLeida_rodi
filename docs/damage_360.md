@@ -56,6 +56,29 @@ Comparados con las fichas de referencia (`data/video_360/*.txt`), en CPU:
 
 Tiempo: 1-2 minutos por vídeo de 60 s en un portátil (CPU, una escala). **Conclusión**: el sistema localiza bien los **golpes y las deformaciones**, pero **no ve los picotazos ni las rayas finas** en vídeo de móvil de baja resolución (464×832). En esos casos, la ficha avisa y el técnico revisa a simple vista.
 
+## Estado de la integración (29/11, 07:30)
+
+- **API lista** (`src/api/main.py` vuelve a montar `/damage`). Novedades para la demo:
+  - `GET /damage/demo-videos` lista los vídeos del servidor;
+  - `POST /damage/analyze` con `demo=<nombre>` analiza uno de ellos sin subirlo y, si ya se había analizado (caché en `data/damage/demo_cache/`), lo devuelve al instante;
+  - cada daño trae `shots` (hasta 3 fotogramas del vídeo con su segundo), que el visor enseña en el panel de detalle.
+- **Web (`rodi-web`)**: la integración se retiró en el commit `484c672` para probar la calidad de rueda por separado. Ahora la monta el equipo web con [prompt_video360_web.md](prompt_video360_web.md): desplegable de demo + grabar, 3D, lista con fotogramas y guardado en MySQL para el informe.
+
+## Gemini: juez y segundo detector (29/11, 08:30)
+
+El detector YOLO da muchos falsos positivos en vídeo (juntas, reflejos, llantas) y casi no ve los daños finos. Gemini entra en dos sitios (`src/damage_360/judge.py`, `gemini_scan.py`), con la misma `GEMINI_API_KEY` que la lectura de ruedas:
+
+1. **Juez**: cada candidato de YOLO (hasta 14 por vídeo) se manda con la vista general marcada, la ampliación sin marcas y otra vista. Gemini dice si es real, corrige tipo y pieza, y explica el motivo (`judge.reason`). El prompt no le dice qué tipo propone YOLO, para que no se deje influir, y le pide que sea escéptico; los golpes piden seguridad ≥ 0,85. Con juez, YOLO trabaja más permisivo para tener más candidatos. Los rechazados se guardan en `rejected[]` con foto y motivo.
+2. **Escáner**: unos 12 fotogramas clave (uno cada ~30° de la vuelta). Gemini localiza daños con caja (`box_2d`) y la pieza la decide el modelo de piezas. Encuentra lo que YOLO no ve: el golpe principal de elisenda, el techo quemado de jordi y la rayada de la puerta de sergi.
+3. **Demo con marcas negras**: si un vídeo de demo lleva `marcas` en el nombre (o con `--demo-marks` / `demo_marks=1`), Gemini cuenta las líneas negras de rotulador o cinta como rayadas.
+4. **Sin cuota o sin red**: el candidato se queda solo si pasa los umbrales estrictos de cuando no hay juez, y se avisa en `warnings`.
+
+**Evaluación contra las fichas** (`python scripts/eval_damage.py`; `--rejudge` repite solo Gemini sin YOLO). Cuenta como acierto si coincide el tiempo (±1,5 s) y la zona.
+- El juez **rechaza bien** las juntas del portón y del paragolpes (*«es la junta y el borde de cierre del maletero, no un daño»*), las llantas, las rejillas y los reflejos.
+- El fallo típico de Gemini era inventarse **golpes en las puertas por el reflejo de quien graba**. Desde que el prompt lo menciona, los rechaza (*«es el reflejo de la persona que graba con el móvil»*).
+- Ojo con las fichas: `sergi.txt` dice puerta delantera *derecha*, pero `sergi.pdf` (con foto) dice *izquierda*, que es lo que detecta Gemini. Varias filas son picotazos que no se ven en 464×832.
+- **Pendiente**: repetir la evaluación completa con cuota. Durante las pruebas se agotó la de Flash y Flash-Lite. Comando: `python scripts/eval_damage.py --rejudge`.
+
 ## Cómo probarlo
 
 ```bash
