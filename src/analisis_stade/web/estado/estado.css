@@ -1,0 +1,82 @@
+:root {
+  --fondo: #404140; --superficie: #36373a; --elevado: #4d4e4d; --borde: #5a5b5b;
+  --amarillo: #F6D000; --texto: #fff; --suave: #d5d8de; --apagado: #b1b0b0;
+  --ilegal: #e5484d; --cambiar: #f08c00; --plan: #F6D000; --ok: #30a46c; --nada: #7b7c7c;
+  --radio: 10px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+body { background: var(--fondo); color: var(--texto); font: 15px/1.45 "Fira Sans Condensed", system-ui, sans-serif; padding: 14px; }
+body.embed { background: transparent; padding: 0; }
+body.embed .cab { display: none; }
+.cab h1 { font-size: 1.25rem; margin-bottom: 12px; }
+.cab h1 span { color: var(--amarillo); }
+h2 { font-size: 1.2rem; }
+h3 { font-size: 1rem; margin-bottom: 8px; }
+h3 small { color: var(--apagado); font-weight: 400; font-size: .78rem; display: block; }
+.sub { color: var(--apagado); font-size: .85rem; }
+img { max-width: 100%; border-radius: 8px; border: 1px solid var(--borde); display: block; margin-bottom: 8px; background: #222; }
+
+/* coche */
+.coche { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 46%; padding: 14px 10px;
+  max-width: 460px; margin: 0 auto 14px; }
+.coche-cuerpo { position: absolute; left: 30%; right: 30%; top: 4px; bottom: 4px; border: 2px solid var(--borde);
+  border-radius: 40px 40px 22px 22px; background: var(--superficie); z-index: 0; }
+.rueda { position: relative; z-index: 1; border: 2px solid var(--borde); background: var(--elevado); color: var(--texto);
+  border-radius: var(--radio); padding: 8px 6px; cursor: pointer; text-align: center; font: inherit; min-height: 64px; }
+.rueda b { display: block; font-size: 1rem; }
+.rueda span { font-size: .85rem; color: var(--suave); }
+.rueda.sel { outline: 3px solid var(--amarillo); outline-offset: 2px; }
+.rueda .punto { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; background: var(--nada); }
+.rueda[data-status="ilegal"] { border-color: var(--ilegal); } .rueda[data-status="ilegal"] .punto { background: var(--ilegal); }
+.rueda[data-status="cambiar"] { border-color: var(--cambiar); } .rueda[data-status="cambiar"] .punto { background: var(--cambiar); }
+.rueda[data-status="planificar"] { border-color: var(--plan); } .rueda[data-status="planificar"] .punto { background: var(--plan); }
+.rueda[data-status="correcto"] { border-color: var(--ok); } .rueda[data-status="correcto"] .punto { background: var(--ok); }
+.rueda:disabled { opacity: .45; cursor: default; }
+
+/* ficha */
+.ficha { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); padding: 14px; }
+.ficha-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+.badge { border-radius: 999px; padding: 4px 12px; font-weight: 700; font-size: .85rem; background: var(--nada); color: #111; white-space: nowrap; }
+.badge.ilegal { background: var(--ilegal); color: #fff; } .badge.cambiar { background: var(--cambiar); }
+.badge.planificar { background: var(--plan); } .badge.correcto { background: var(--ok); color: #fff; }
+
+.escala { margin: 6px 4px 16px; }
+.escala-barra { position: relative; height: 16px; display: flex; border-radius: 8px; overflow: visible; }
+.z { height: 100%; } .z-ilegal { width: 20%; background: var(--ilegal); border-radius: 8px 0 0 8px; }
+.z-cambiar { width: 7.5%; background: var(--cambiar); } .z-plan { width: 22.5%; background: var(--plan); }
+.z-ok { width: 50%; background: var(--ok); border-radius: 0 8px 8px 0; }
+.escala-unc { position: absolute; top: -3px; height: 22px; background: rgba(255,255,255,.35); border: 1px solid #fff; border-radius: 4px; display: none; }
+.escala-marca { position: absolute; top: -9px; width: 0; height: 0; border: 8px solid transparent; border-top-color: #fff; transform: translateX(-8px); display: none; }
+.escala-num { position: relative; height: 18px; font-size: .75rem; color: var(--apagado); }
+.escala-num span { position: absolute; transform: translateX(-50%); top: 2px; }
+.escala-num span:first-child { transform: none; }
+.escala-num span:last-child { transform: translateX(-100%); white-space: nowrap; }
+.escala-valor { margin-top: 6px; font-size: 1.05rem; }
+.escala-valor b { font-size: 1.4rem; }
+
+.metodos { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 760px) { .metodos { grid-template-columns: 1fr 1fr; } }
+.metodo { background: var(--elevado); border-radius: var(--radio); padding: 12px; }
+.datos { list-style: none; font-size: .9rem; margin: 6px 0 10px; }
+.datos li { padding: 2px 0; } .datos li b { color: var(--amarillo); font-weight: 600; }
+.vacio { color: var(--apagado); font-size: .88rem; margin: 6px 0; }
+.subir summary { cursor: pointer; color: var(--amarillo); margin: 4px 0 8px; }
+.ayuda { font-size: .82rem; color: var(--suave); margin: 0 0 8px 18px; }
+form label { display: block; font-size: .85rem; color: var(--suave); margin-bottom: 8px; }
+form input, form select, .gauge input, .gauge select { display: block; width: 100%; margin-top: 4px; padding: 8px; border-radius: 8px;
+  border: 1px solid var(--borde); background: var(--superficie); color: var(--texto); font: inherit; }
+
+.btn { background: var(--amarillo); color: #222; border: 0; border-radius: 8px; padding: 10px 14px; font: inherit; font-weight: 700; cursor: pointer; min-height: 44px; }
+.btn.sec { background: transparent; color: var(--amarillo); border: 1px solid var(--amarillo); }
+.btn.conf { width: 100%; margin-top: 12px; }
+.btn:disabled { opacity: .5; cursor: wait; }
+
+.caja { border-radius: var(--radio); padding: 10px 12px; margin-top: 12px; font-size: .9rem; }
+.motivos { background: rgba(229,72,77,.14); border: 1px solid var(--ilegal); }
+.recs { background: rgba(246,208,0,.10); border: 1px solid var(--amarillo); }
+.caja ul { margin-left: 18px; }
+.gauge { background: var(--elevado); }
+.gauge .fila { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
+.gauge input, .gauge select { margin-top: 6px; }
+.aviso { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); padding: 12px; color: var(--suave); margin-bottom: 12px; }

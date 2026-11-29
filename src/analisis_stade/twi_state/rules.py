@@ -77,14 +77,7 @@ def tire_state(states: list[dict | None]) -> dict | None:
     st = [s for s in states if s]
     if not st:
         return None
-    # probabilidad de que el PEOR surco esté en cada clase (aprox.: máximo por clase acumulada)
-    worst = None
-    for c in CLASSES:  # de peor a mejor
-        pc = max(s["probs"][c] for s in st)
-        if pc >= 0.5:
-            worst = c
-            break
-    if worst is None:
-        worst = min((s["class"] for s in st), key=CLASSES.index)
+    # el peor surco según su clase más probable (la ley mira el mínimo)
+    worst = min((s["class"] for s in st), key=CLASSES.index)
     return {"class": worst, "status": CLASS_STATUS[worst], "text": CLASS_TEXT[worst],
             "n_twi": len(st), "by_groove": [s["class"] if s else None for s in states]}

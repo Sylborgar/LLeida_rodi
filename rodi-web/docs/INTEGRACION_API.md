@@ -100,3 +100,29 @@ El nivel del semáforo en la web es `alta` si confidence ≥ 0,75, `media` si �
 **Apache**: `LimitRequestBody` sube a 500 MB **solo** en `<Location "/api/damage/analyze">`; el resto sigue en 20 MB. **systemd**: `YOLO_CONFIG_DIR` apunta a `data/.ultralytics` (www-data no tiene HOME). **Instalación**: `setup_vm.sh` instala `.[damage]` (torch CPU + ultralytics) y baja los pesos con `scripts/download_damage_weights.py` (~85 MB, una vez).
 
 **MySQL**: de momento no se guarda nada. Para el informe hay que copiar `damages[]` a una tabla (`id_expediente, num, clase, pieza, confianza, foto`) al generarlo, igual que se hace con las ruedas.
+
+## Estado de la banda (profundidad del dibujo)
+
+Usa la foto `estado` que la app ya sube. La API la analiza sola y **no toca MySQL**: guarda en `data/wheels/processed/<captura>/<pos>/estado.json`. Hay dos análisis y una fusión:
+
+- **Silueta** (siempre que haya foto `estado`): mide las muescas del borde superior de la banda. La escala sale del ancho de sección leído en el flanco (`lectura.json`) y, si no hay lectura, se usan 205 mm. Tarda menos de 1 s.
+- **Sombra + TWI** (opcional): una foto más con una **linterna a un lado, a unos 45°**, que se sube desde la propia página. La foto `estado` hace de foto ambiente y su guía hace de contorno de la banda.
+- **Fusión**:
+  - el profundímetro manda;
+  - si no, un TWI a ras significa ilegal;
+  - si los dos métodos coinciden, se hace una media ponderada;
+  - si no coinciden, se toma el más bajo y se marca `needs_review`.
+
+| Método y ruta | Cuerpo | Respuesta | Uso |
+|---|---|---|---|
+| `GET /api/estado/?captura=EXP-0003&embed=1` | — | Página HTML con la vista del coche y la ficha de cada rueda | `<iframe>` en el expediente. Ajusta su altura con `postMessage({type:"rodi-estado-height", h})` |
+| `GET /api/estado/{captura}` | — | `{captura, ruedas:{FL:{min_mm, unc, status, legal, needs_review, fuente, medida, confirmado, fotos}}}` | Resumen de las 4 ruedas |
+| `GET /api/estado/{captura}/{pos}` | — | Ficha: `flanco`, `silueta`, `sombra`, `fusion{min_mm, unc, status, legal, fuente[], needs_review, motivos[], recomendaciones[]}`, `imagenes` | Si falta, la silueta se calcula sola |
+| `POST /api/estado/{captura}/{pos}/silueta` | — | Ficha | Reanalizar |
+| `POST /api/estado/{captura}/{pos}/sombra` | multipart `linterna` (+ `linterna2`, `ambiente`), `lado=auto\|left\|right` | Ficha | Foto con linterna. 415 si no es imagen |
+| `POST /api/estado/{captura}/{pos}/profundimetro` | JSON `{"mm": 2.4, "zona": "zone_a"}` | Ficha | Manda sobre los análisis. También se añade a `data/wheels/labels/profundimetro.csv`, para calibrar |
+| `POST /api/estado/{captura}/{pos}/confirmar` | — | Ficha con `confirmado: true` | El técnico valida |
+
+`status` puede valer `ilegal` (< 1,6), `cambiar` (≤ 2,2), `planificar` (≤ 4) o `correcto`. `legal` puede valer `CUMPLE`, `NO_CUMPLE` o `DUDOSO` (1,6 mm cae dentro de ±2σ).
+
+**MySQL**: de momento no se guarda nada. Si hace falta para el informe, el PHP puede copiar `GET /api/estado/{captura}` a una tabla al generarlo, igual que se hace con los daños.

@@ -52,6 +52,8 @@ python3 -m venv .venv
 # Daños de carrocería (vídeo 360°): YOLO en CPU + pesos (~85 MB en models/damage/, una vez)
 .venv/bin/pip install -q --index-url https://download.pytorch.org/whl/cpu torch
 .venv/bin/pip install -q -e ".[damage]"
+# Estado de la banda (profundidad del dibujo: silueta + sombra/TWI): solo scipy
+.venv/bin/pip install -q -e ".[estado]"
 .venv/bin/python scripts/download_damage_weights.py || echo "AVISO: no se pudieron bajar los pesos de daños (el resto funciona)"
 
 # Parche del cliente Gemini (cliente nuevo por llamada + v1beta)

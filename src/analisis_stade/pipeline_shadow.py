@@ -26,7 +26,7 @@ from .geometry.rectify import TreadRectifier, order_quad
 from .heatmap import project, render
 from .heatmap.grid import _interp_row
 from .shadow.measure import (ShadowParams, align_to, detect_light_side, edge_offset_px, find_groove_twis,
-                             k_by_groove, led_component, measure_groove)
+                             k_by_groove, lateral_evidence, led_component, measure_groove)
 from .twi_state import rules as R
 from .wear_map import MSG, diagnose
 
@@ -177,6 +177,14 @@ def _grid(profiles, grooves, H, W, rows_sel, P: ShadowParams):
             v = v[np.isfinite(v)]
             if v.size >= 3:
                 per[j, k] = float(np.median(v))
+    # filas del TWI y láminas sin dato dentro de la zona de medida: interpolación a lo largo del surco
+    inside = np.array([rows_sel(y) for y in rc])
+    for k in range(per.shape[1]):
+        col = per[:, k]
+        ok = np.isfinite(col)
+        if ok.sum() >= 2:
+            fill = inside & ~ok & (np.arange(len(col)) > np.where(ok)[0].min()) & (np.arange(len(col)) < np.where(ok)[0].max())
+            col[fill] = np.interp(np.where(fill)[0], np.where(ok)[0], col[ok])
     xs = np.array([g.x for g in grooves], float)
     grid = np.vstack([_interp_row(xs, per[j], cc) if np.isfinite(per[j]).any() else np.full(len(cc), np.nan)
                       for j in range(P.grid_rows)])
@@ -246,6 +254,19 @@ def analyze_shadow(lit, ambient=None, lit2=None, light: str = "auto", light2: st
     # nivel de sombra total: 0 si se ha restado la foto ambiente; si no, lo más oscuro de la banda
     dark = 0.0 if amb_r is not None else float(np.percentile(led1[int(0.3 * H):], 1))
     meas = [_side_measure(img, grooves, side, P, dark) for img, side in lights]
+    # ¿hay de verdad una sombra lateral de linterna? (una foto normal también tiene surcos oscuros)
+    if ref_side is not None:
+        lat = lateral_evidence(lit_r, ref_side, grooves, det_rows, s1)
+        verified = lat["ok"]
+        if not verified:
+            review.append(f"la foto con linterna no muestra una sombra lateral clara (desplazamiento "
+                          f"{lat['median_shift']:.2f}, coherente en {lat['consistent']:.0%} de los surcos): "
+                          "¿linterna frontal, apagada o luz ambiente fuerte?")
+    else:
+        lat = None
+        verified = False
+        review.append("solo hay una foto con linterna: sin foto ambiente ni otra linterna no se puede comprobar que "
+                      "la sombra sea de la linterna -> no se publica estado (ver status_estimate)")
     contrast = float(np.nanmedian(np.concatenate([[g.contrast[g.contrast > 0].mean() if (g.contrast > 0).any() else 0
                                                      for g in m["shadows"]] for m in meas])))
     if contrast < 0.35:
@@ -346,6 +367,8 @@ def analyze_shadow(lit, ambient=None, lit2=None, light: str = "auto", light2: st
         method = "twi_flush"
     else:
         method = "shadow_twi"
+    if method != "none" and not verified:
+        method = "shadow_unverified"
 
     # 6. estado: el mínimo; un TWI a ras sin otra evidencia en contra -> ilegal
     vals = [v for v in depth_by_zone.values() if v is not None]
@@ -395,6 +418,8 @@ def analyze_shadow(lit, ambient=None, lit2=None, light: str = "auto", light2: st
     if sat:
         warnings.append(f"sombra saturada en surcos {sat} (llega a la otra pared): la profundidad es una cota "
                         "inferior; sube un poco la linterna para medir neumáticos casi nuevos")
+    if not verified:
+        conf = min(conf, 0.3)
     if u_max is not None and u_max > 0.5:
         review.append(f"incertidumbre alta ({u_max:.2f} mm > 0,5)")
     if method != "none" and conf < 0.5:
@@ -433,7 +458,8 @@ def analyze_shadow(lit, ambient=None, lit2=None, light: str = "auto", light2: st
 
     result: dict[str, Any] = {
         "photo_id": photo_id, "tire_position": tire_position, "position": position,
-        "depth_mm": depth_by_zone, "depth_bound": bound_by_zone, "status": status, "status_alternative": result_alt,
+        "depth_mm": depth_by_zone, "depth_bound": bound_by_zone,
+        "status": status if verified else None, "status_estimate": status, "status_alternative": result_alt,
         "uncertainty_mm": None if u_max is None else round(u_max, 2), "uncertainty_by_zone": unc_by_zone,
         "confidence": round(conf, 2), "method": method, "twi_detected": n_twi,
         "scale_cv": None if k_cv is None else round(k_cv, 3), "rf_state": None,
@@ -441,7 +467,7 @@ def analyze_shadow(lit, ambient=None, lit2=None, light: str = "auto", light2: st
         "needs_review": bool(review), "reason": "; ".join(review) or None, "warnings": warnings,
         "artifacts": {}, "model_version": MODEL_VERSION,
         "details": {"geometry_source": geometry_source, "lights": [m["side"] for m in meas],
-                    "shadow_contrast": round(contrast, 3), "aligned": aligned_ok,
+                    "shadow_contrast": round(contrast, 3), "aligned": aligned_ok, "lateral_light": lat,
                     "y_twi_rect": None if y_twi is None else round(y_twi, 1),
                     "measure_rows_rect": [round(max(0, yc - half), 1), round(min(H, yc + half), 1)],
                     "n_grooves": len(grooves), "grooves": per_groove, "tire_type": diag["tire_type"],

@@ -409,3 +409,23 @@ def detect_light_side(img_rect: np.ndarray, grooves, rows: slice, ref_rect: np.n
             h = prof.size // 2
             votes += 1 if prof[:h].mean() < prof[h:].mean() else -1
     return "left" if votes >= 0 else "right"
+
+
+def lateral_evidence(lit_rect: np.ndarray, ref_rect: np.ndarray, grooves, rows: slice, side: str) -> dict:
+    """¿La foto con linterna tiene de verdad una sombra lateral? Desplazamiento de la oscuridad de cada surco
+    respecto a la referencia (ambiente u otra luz) hacia el lado de la luz, en fracción de la anchura."""
+    W = lit_rect.shape[1]
+    shifts = []
+    for g in grooves:
+        a, b = _dark_com(lit_rect, g, rows, W), _dark_com(ref_rect, g, rows, W)
+        if a is None or b is None:
+            continue
+        sh = (b - a) / max(g.width, 1.0)  # > 0: oscuridad desplazada a la izquierda
+        shifts.append(sh if side == "left" else -sh)
+    if not shifts:
+        return {"ok": False, "consistent": 0.0, "median_shift": 0.0}
+    sh = np.asarray(shifts)
+    cons = float(np.mean(sh > 0.03))
+    med = float(np.median(sh))
+    # sin luz lateral el desplazamiento es ~0; con surcos profundos (sombra casi de todo el surco) baja a ~0,06
+    return {"ok": bool(cons >= 0.5 and med >= 0.035), "consistent": round(cons, 2), "median_shift": round(med, 3)}

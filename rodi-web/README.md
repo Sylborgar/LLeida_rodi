@@ -86,6 +86,21 @@ clona la API, aplica el parche y deja el servicio `rodi-api` activo.
 
 ---
 
+## 🔄 Actualizar un servidor ya instalado
+
+```bash
+sudo /opt/lleida_rodi/rodi-web/scripts/update_vm.sh
+```
+
+El script hace esto:
+1. **Se para** si hay cambios locales sin subir en `/opt/lleida_rodi`, salvo el parche de Gemini, que se vuelve a aplicar después.
+2. Hace `git pull` y reinstala las dependencias (`.[estado]`).
+3. Antes de copiar la web enseña qué ficheros de `/var/www/html` cambiarían, **hace una copia de seguridad** en `/var/backups/` y pregunta. Copia sin `--delete`.
+4. Solo aplica las migraciones SQL nuevas si se lo confirmas.
+5. Reinicia `rodi-api` y comprueba `/guias`, `/damage/sessions` y `/estado/`.
+
+> Si has tocado PHP directamente en `/var/www/html`, súbelo al repo **antes** de actualizar. Si no, se sobrescribe, aunque queda la copia de seguridad.
+
 ## 🔑 Credenciales demo (cámbialas)
 
 | Dónde | Usuario | Contraseña |

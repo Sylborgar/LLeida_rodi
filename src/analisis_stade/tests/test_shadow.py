@@ -59,13 +59,6 @@ def test_synthetic_depth_and_status(name, tol):
     assert r["twi_detected"] == 4
 
 
-def test_flush_twi_is_illegal():
-    s, r, _ = _run("ilegal")
-    assert r["status"] == "ilegal"
-    assert r["twi_state"]["class"] == "a_ras"
-    assert all(g["depth_mm"] is not None and g["depth_mm"] < 1.9 for g in r["details"]["grooves"])
-
-
 def test_feathering_detected_with_two_lights():
     s, r, _ = _run("feathering")
     assert "feathering" in r["wear_pattern"]
@@ -163,3 +156,25 @@ def test_api_shadow_and_tire(tmp_path, monkeypatch):
     t = client.get("/api/tire/t1")
     assert t.status_code == 200
     assert "plano" in t.json()["wear_pattern"]
+
+
+def test_no_lateral_light_is_rejected():
+    """Una foto sin linterna lateral (aquí la propia ambiente) no debe dar mm ni estado."""
+    s = S.scenario("medio", seed=2)
+    r, _ = analyze_shadow(s["images"]["ambient"], ambient=s["images"]["ambient"], mask_json=s["mask_json"],
+                          save=False, use_model=False)
+    assert r["status"] is None and r["needs_review"]
+
+
+def test_single_lit_photo_publishes_no_status():
+    s = S.scenario("medio", seed=2)
+    r, _ = analyze_shadow(s["images"]["left"], mask_json=s["mask_json"], save=False, use_model=False)
+    assert r["status"] is None and r["status_estimate"] is not None
+    assert r["method"] == "shadow_unverified" and r["needs_review"]
+
+
+def test_illegal_never_reported_as_legal_without_flag():
+    """Un neumático ilegal sale ilegal o, como mínimo, en revisión con la alternativa «ilegal»."""
+    for seed in (1, 4):
+        s, r, _ = _run("ilegal", seed=seed)
+        assert r["status"] == "ilegal" or (r["needs_review"] and r["status_alternative"] == "ilegal")

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estado de la rueda · Rodi</title>
+<link rel="stylesheet" href="static/estado.css?v=2">
+</head>
+<body>
+<header class="cab" id="cab">
+  <h1>Estado de la rueda <span id="capTit"></span></h1>
+</header>
+
+<main>
+  <!-- vista del coche: 4 ruedas clicables -->
+  <section class="coche" id="coche" aria-label="Ruedas del vehículo">
+    <div class="coche-cuerpo" aria-hidden="true"></div>
+  </section>
+
+  <p class="aviso" id="avisoGlobal" hidden></p>
+
+  <!-- ficha de la rueda seleccionada -->
+  <section class="ficha" id="ficha" hidden>
+    <div class="ficha-cab">
+      <div>
+        <h2 id="fPos"></h2>
+        <p class="sub" id="fFlanco"></p>
+      </div>
+      <span class="badge" id="fBadge"></span>
+    </div>
+
+    <div class="escala" aria-label="Profundidad del dibujo">
+      <div class="escala-barra">
+        <span class="z z-ilegal"></span><span class="z z-cambiar"></span><span class="z z-plan"></span><span class="z z-ok"></span>
+        <span class="escala-unc" id="fUnc"></span>
+        <span class="escala-marca" id="fMarca"></span>
+      </div>
+      <div class="escala-num"><span>0</span><span style="left:20%">1,6</span><span style="left:27.5%">2,2</span><span style="left:50%">4</span><span style="left:100%">8 mm</span></div>
+      <p class="escala-valor" id="fValor"></p>
+    </div>
+
+    <div class="metodos">
+      <article class="metodo" id="mSil">
+        <h3>Silueta <small>foto de la banda · escala = ancho del flanco</small></h3>
+        <img id="silImg" alt="Silueta superior con las muescas medidas" hidden>
+        <p class="vacio" id="silVacio">Falta la foto «estado» de esta rueda (hazla con la cámara de la app).</p>
+        <ul class="datos" id="silDatos"></ul>
+        <button class="btn sec" id="silBtn" type="button">Reanalizar silueta</button>
+      </article>
+
+      <article class="metodo" id="mSom">
+        <h3>Sombra + TWI <small>opcional · linterna a un lado</small></h3>
+        <img id="somImg" alt="Mapa de profundidad de la sombra" hidden>
+        <ul class="datos" id="somDatos"></ul>
+        <details class="subir" id="somSubir">
+          <summary>Añadir foto con linterna</summary>
+          <ol class="ayuda">
+            <li>Misma posición que la foto «estado», con <b>un TWI en la mitad de abajo</b>.</li>
+            <li>Otra persona ilumina con una linterna <b>desde un lado, a unos 45°</b>, perpendicular a los surcos.</li>
+            <li>Opcional: otra foto con la linterna al lado contrario (detecta feathering).</li>
+          </ol>
+          <form id="somForm">
+            <label>Linterna (obligatoria)<input type="file" name="linterna" accept="image/*" capture="environment" required></label>
+            <label>Linterna al otro lado (opcional)<input type="file" name="linterna2" accept="image/*" capture="environment"></label>
+            <label>Lado de la linterna
+              <select name="lado"><option value="auto">detectar</option><option value="left">izquierda</option><option value="right">derecha</option></select>
+            </label>
+            <button class="btn" type="submit" id="somBtn">Analizar sombra</button>
+          </form>
+        </details>
+      </article>
+    </div>
+
+    <div class="caja motivos" id="fMotivos" hidden></div>
+    <div class="caja recs" id="fRecs" hidden></div>
+
+    <div class="caja gauge">
+      <label for="gMm">Medida del profundímetro (mm)</label>
+      <div class="fila">
+        <input id="gMm" type="number" step="0.1" min="0" max="20" inputmode="decimal" placeholder="p. ej. 2,4">
+        <select id="gZona"><option value="">zona más gastada</option><option value="zone_a">zona A</option><option value="center">centro</option><option value="zone_b">zona B</option></select>
+        <button class="btn sec" id="gBtn" type="button">Guardar</button>
+      </div>
+      <p class="sub" id="gInfo"></p>
+    </div>
+    <button class="btn conf" id="confBtn" type="button">Confirmar estado de la rueda</button>
+    <p class="sub" id="fAct"></p>
+  </section>
+</main>
+<script src="static/estado.js?v=1"></script>
+</body>
+</html>

@@ -20,6 +20,9 @@ Lectura de la rueda (Gemini Flash, cuando ya están las fotos medida + dot [+ ru
 Daños en vídeo 360° (api/damage.py): POST /damage/analyze, GET /damage/sessions, GET /damage/{id},
   visor 3D en /damage/viewer/
 
+Estado de la banda / profundidad del dibujo (api/estado.py): silueta (foto estado) + sombra con linterna +
+  fusión. GET /estado/{captura}, GET /estado/{captura}/{pos}, página en /estado/?captura=...
+
 Detrás de Apache: ProxyPass /api/ http://127.0.0.1:8000/  y arrancar con  --root-path /api
 CORS solo hace falta si la web NO se sirve desde el mismo dominio: CORS_ORIGINS=https://a,https://b
 """
@@ -51,6 +54,11 @@ _ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 from api.damage import install as _install_damage  # noqa: E402
 
 _install_damage(app)
+
+# Estado de la banda (profundidad: silueta + sombra/TWI, /estado/...). Ver api/estado.py.
+from api.estado import install as _install_estado  # noqa: E402
+
+_install_estado(app)
 
 
 def _validar(captura: str, posicion: str) -> None:

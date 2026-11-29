@@ -692,6 +692,24 @@ $codigo = $exp ? 'EXP-' . sprintf('%04d', $exp['id']) : '';
         }));
     </script>
 
+    <!-- ================== ESTADO DE LA BANDA (profundidad del dibujo) ================== -->
+    <!-- Página de la API (/api/estado/): silueta de la foto «estado» + sombra con linterna (opcional).
+         No toca MySQL; el iframe ajusta su altura con postMessage({type:"rodi-estado-height"}). -->
+    <?php if (!empty($posicionesFotos)): ?>
+    <h2 class="seccion-titulo">Estado de la banda (profundidad del dibujo)</h2>
+    <div class="tarjeta">
+        <iframe id="visorEstado" title="Estado de la banda de rodadura" loading="lazy"
+                style="width:100%; height:900px; border:0; display:block; background:transparent"
+                src="/api/estado/?captura=<?= rawurlencode($capturaExp) ?>&embed=1"></iframe>
+    </div>
+    <script>
+    addEventListener("message", function (e) {
+        if (e.origin !== location.origin || !e.data || e.data.type !== "rodi-estado-height") return;
+        document.getElementById("visorEstado").style.height = Math.max(300, Math.min(4000, e.data.h + 8)) + "px";
+    });
+    </script>
+    <?php endif; ?>
+
     <!-- ================== INFORME ================== -->
     <h2 class="seccion-titulo">Informe (<?= $numInformes ?>)</h2>
     <div class="tarjeta informe-caja">
