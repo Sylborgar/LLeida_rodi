@@ -1,0 +1,22 @@
+# Secretos y entornos — nunca subir al repo
+.env
+*.env
+!patches/api/env.example
+
+# Datos de clientes y ficheros generados por la API (nunca a git)
+data/
+uploads/
+*.jpg
+!app/assets/img/*.png
+
+# Backups y logs
+*.log
+*.bak
+*.sql.bak
+/tmp/
+
+# Sistema
+.venv/
+__pycache__/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,484 @@
+/* ============================================================
+   RODI MOTOR SERVICES - Pantalla de cámara de ruedas
+   Pensada para móvil en vertical, contraste alto y botones
+   grandes (>= 48 px). JavaScript puro, sin frameworks.
+   ============================================================ */
+
+body.camara {
+    background: #000;
+    overflow: hidden;
+    touch-action: manipulation;
+}
+
+/* Escena: vídeo y canvas superpuestos, MISMO recorte */
+.escena {
+    position: fixed;
+    inset: 0;
+    background: #000;
+}
+.escena video,
+.escena canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+.escena canvas {
+    z-index: 2;
+}
+
+/* ---------- Barra superior ---------- */
+.barra-superior {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    padding: 10px 12px 8px;
+    background: rgba(15, 15, 15, 0.88);
+    backdrop-filter: blur(8px);
+}
+
+.barra-superior .fila1 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.camara-volver {
+    width: 48px;
+    height: 48px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1.5px solid var(--borde);
+    border-radius: 10px;
+    color: var(--blanco);
+    background: rgba(54, 55, 58, 0.9);
+    font-size: 1.05rem;
+    text-decoration: none;
+}
+.camara-volver:active {
+    border-color: var(--amarillo);
+    color: var(--amarillo);
+}
+
+.camara-titulo {
+    flex: 1;
+    text-align: center;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--blanco);
+    letter-spacing: 0.04em;
+}
+.camara-titulo small {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 400;
+    color: var(--texto-apagado);
+    letter-spacing: 0.05em;
+    margin-top: 2px;
+}
+
+.btn-linterna {
+    width: 48px;
+    height: 48px;
+    border: 1.5px solid var(--borde);
+    border-radius: 10px;
+    background: rgba(54, 55, 58, 0.9);
+    color: var(--texto-suave);
+    font-size: 1.05rem;
+    cursor: pointer;
+}
+.btn-linterna.activa {
+    color: var(--amarillo);
+    border-color: var(--amarillo);
+}
+
+/* Puntos de progreso (4 ruedas x 4 fotos = 16) */
+.puntos {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    margin-top: 10px;
+}
+.grupo-puntos {
+    display: flex;
+    gap: 5px;
+}
+.punto {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #3a3b3b;
+    border: 1.5px solid #5a5b5b;
+}
+.punto.hecho {
+    background: var(--amarillo);
+    border-color: var(--amarillo);
+}
+.punto.actual {
+    border-color: var(--blanco);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+/* Miniaturas re-tocables */
+.miniaturas {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 9px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+}
+.mini {
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    border-radius: 6px;
+    background: #2b2c2e;
+    border: 1.5px solid #4d4e4d;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #767a80;
+    font-size: 0.55rem;
+    font-weight: 600;
+    padding: 0;
+    overflow: hidden;
+    cursor: pointer;
+    position: relative;
+}
+.mini img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.mini.hecho {
+    border-color: var(--verde-ok);
+}
+.mini.actual {
+    border-color: var(--blanco);
+}
+
+/* ---------- Mensaje grande ---------- */
+.barra-mensaje {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 86px;
+    z-index: 20;
+    text-align: center;
+    padding: 0 14px;
+    pointer-events: none;
+}
+.mensaje-texto {
+    display: inline-block;
+    background: rgba(0, 0, 0, 0.75);
+    color: var(--blanco);
+    font-size: 1.18rem;
+    font-weight: 700;
+    line-height: 1.35;
+    padding: 12px 20px;
+    border-radius: 12px;
+    max-width: 94%;
+}
+
+/* ---------- Controles inferiores ---------- */
+.barra-inferior {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    display: flex;
+    justify-content: center;
+    padding: 14px 16px calc(16px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.85) 40%);
+}
+
+.btn-capturar-igualmente {
+    min-height: 48px;
+    padding: 0 22px;
+    background: rgba(20, 20, 20, 0.82);
+    border: 1.5px solid var(--borde);
+    color: var(--texto-suave);
+    border-radius: 999px;
+    font-family: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+}
+.btn-capturar-igualmente:active {
+    border-color: var(--amarillo);
+    color: var(--amarillo);
+}
+.btn-capturar-igualmente:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* ---------- Overlay de VALIDACIÓN de la foto ---------- */
+.overlay-revision {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    background: #000;
+    padding: 16px;
+}
+.overlay-revision.activo {
+    display: flex;
+}
+#fotoRevision {
+    max-width: 96%;
+    max-height: 62vh;
+    border-radius: 10px;
+    border: 2px solid var(--borde);
+    object-fit: contain;
+}
+.revision-titulo {
+    color: var(--blanco);
+    font-size: 1.3rem;
+    font-weight: 700;
+    text-align: center;
+}
+.revision-acciones {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+    max-width: 440px;
+}
+.revision-acciones .boton-principal,
+.revision-acciones .boton-secundario {
+    flex: 1;
+}
+
+/* ---------- Overlay SELECTOR (elegir rueda y foto) ---------- */
+.overlay-selector {
+    position: fixed;
+    inset: 0;
+    z-index: 28;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    gap: 12px;
+    background: rgba(10, 10, 10, 0.94);
+    padding: 18px;
+    overflow-y: auto;
+}
+.overlay-selector.activo {
+    display: flex;
+}
+.overlay-selector .logo-img-mini {
+    margin: 0 auto 4px;
+}
+.selector-titulo {
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    color: var(--texto-apagado);
+}
+.selector-chips {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+}
+.chip-slot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 12px 10px;
+    background: var(--superficie);
+    border: 1.5px solid var(--borde);
+    border-radius: 10px;
+    color: var(--blanco);
+    font-family: inherit;
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+}
+.chip-slot .chip-sub {
+    font-size: 0.7rem;
+    font-weight: 400;
+    color: var(--texto-apagado);
+    text-transform: none;
+    letter-spacing: 0;
+}
+.chip-slot.seleccionado {
+    border-color: var(--amarillo);
+    color: var(--amarillo);
+}
+.chip-slot.completa {
+    border-color: rgba(48, 164, 108, 0.6);
+}
+.chip-slot.completa .chip-sub {
+    color: #6ccb9e;
+}
+.selector-estado {
+    text-align: center;
+    color: var(--texto-suave);
+    font-size: 0.95rem;
+    min-height: 1.4em;
+    margin: 2px 0;
+}
+.selector-acciones {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    max-width: 440px;
+    margin: 0 auto;
+}
+.selector-acciones .boton-principal,
+.selector-acciones .boton-secundario,
+.selector-acciones .boton-eliminar,
+.selector-acciones .enlace-secundario {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 50px;
+    text-decoration: none;
+    font-family: inherit;
+}
+
+/* ---------- Overlay "Comprobando…" ---------- */
+.overlay-comprobando {
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.45);
+}
+.overlay-comprobando.activo {
+    display: flex;
+}
+.comprobando-caja {
+    text-align: center;
+}
+.spinner {
+    width: 56px;
+    height: 56px;
+    margin: 0 auto;
+    border-radius: 50%;
+    border: 5px solid rgba(255, 255, 255, 0.25);
+    border-top-color: var(--amarillo);
+    animation: girar 0.8s linear infinite;
+}
+@keyframes girar {
+    to { transform: rotate(360deg); }
+}
+.comprobando-texto {
+    margin-top: 14px;
+    color: var(--blanco);
+    font-size: 1.25rem;
+    font-weight: 700;
+}
+
+/* ---------- Marca de éxito ---------- */
+.check-marcador {
+    position: fixed;
+    inset: 0;
+    z-index: 24;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+.check-marcador.activo {
+    display: flex;
+}
+.circulo-check {
+    width: 104px;
+    height: 104px;
+    border-radius: 50%;
+    background: var(--verde-ok);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 3.2rem;
+    color: var(--blanco);
+    animation: aparecer 0.2s ease-out;
+}
+
+/* ---------- Pantallas de estado ---------- */
+.pantalla-estado {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: var(--fondo);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 24px;
+    text-align: center;
+    gap: 18px;
+}
+.pantalla-estado[hidden] {
+    display: none;
+}
+.estado-icono {
+    font-size: 3rem;
+    color: var(--amarillo);
+}
+.pantalla-estado h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+}
+.pantalla-estado p {
+    color: var(--texto-suave);
+    font-size: 1rem;
+    line-height: 1.5;
+    max-width: 420px;
+}
+.estado-acciones {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+    max-width: 300px;
+}
+.estado-acciones .boton-principal,
+.estado-acciones .boton-secundario {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 52px;
+    height: auto;
+    text-decoration: none;
+    font-family: inherit;
+}
+
+/* Contador de hechas sobre la miniatura */
+.mini .badge-hecha {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--verde-ok);
+    color: var(--blanco);
+    font-size: 0.55rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}

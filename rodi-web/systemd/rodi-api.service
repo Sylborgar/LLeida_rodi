@@ -1,0 +1,13 @@
+[Unit]
+Description=Rodi API lectura neumaticos
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/lleida_rodi
+EnvironmentFile=/opt/lleida_rodi/.env
+ExecStart=/opt/lleida_rodi/.venv/bin/uvicorn api.main:app --app-dir src --host 127.0.0.1 --port 8000 --root-path /api --workers 2
+Restart=always
+User=www-data
+
+[Install]
+WantedBy=multi-user.target

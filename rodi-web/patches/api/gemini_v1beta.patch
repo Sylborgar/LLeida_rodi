@@ -1,0 +1,40 @@
+diff --git a/src/read_flanc/gemini.py b/src/read_flanc/gemini.py
+index f7c8da5..f106c6e 100644
+--- a/src/read_flanc/gemini.py
++++ b/src/read_flanc/gemini.py
+@@ -38,8 +38,10 @@ def disponible() -> bool:
+     return bool(GEMINI_API_KEY)
+ 
+ 
+-@lru_cache(maxsize=1)
+-def _cliente():
++def _cliente(timeout_s: float):
++    # Cliente NUEVO por llamada: el SDK reconstruye (y cierra) el cliente HTTP
++    # interno cuando la petición lleva http_options; compartido entre llamadas
++    # paralelas, una cerraba el cliente de la otra ("client has been closed").
+     if not GEMINI_API_KEY:
+         raise GeminiNoDisponible("Falta GEMINI_API_KEY (ponla en .env en la raíz del repo)")
+     from google import genai
+@@ -47,7 +49,8 @@ def _cliente():
+     return genai.Client(
+         api_key=GEMINI_API_KEY,
+         http_options=types.HttpOptions(
+-            timeout=30_000,  # por defecto; cada llamada lo ajusta con LlamadaGemini.timeout_s
++            api_version="v1beta",  # el modo JSON (response_schema) solo existe en v1beta
++            timeout=int(timeout_s * 1000),  # timeout por intento; cada llamada usa el suyo
+             retry_options=types.HttpRetryOptions(attempts=GEMINI_REINTENTOS, initial_delay=1.0, max_delay=4.0,
+                                                  http_status_codes=list(CODIGOS_TRANSITORIOS)),
+         ),
+@@ -102,10 +105,10 @@ def _llamar(modelo: str, contenidos: list, esquema: type[BaseModel], ll: Llamada
+             max_output_tokens=ll.max_tokens,
+             thinking_config=_thinking_config(ll.razonamiento, modo),
+             media_resolution=f"MEDIA_RESOLUTION_{ll.resolucion.upper()}",
+-            http_options=types.HttpOptions(timeout=int(ll.timeout_s * 1000)),
+         )
+         try:
+-            resp = _cliente().models.generate_content(model=modelo, contents=contenidos, config=cfg)
++            cliente = _cliente(ll.timeout_s)
++            resp = cliente.models.generate_content(model=modelo, contents=contenidos, config=cfg)
+         except errors.APIError as e:
+             if e.code == 429:
+                 with _lock:
