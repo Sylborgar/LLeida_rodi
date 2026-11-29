@@ -107,3 +107,14 @@ form input, form select, .gauge input, .gauge select { display: block; width: 10
 .opcional > summary { cursor: pointer; color: var(--apagado); font-size: .9rem; }
 .opcional[open] > summary { color: var(--amarillo); margin-bottom: 8px; }
 .ranuras td.st { font-weight: 700; }
+
+/* v5: tabla resumen de las 4 ruedas */
+.resumen { margin-bottom: 14px; overflow-x: auto; }
+.tabla-res { width: 100%; border-collapse: collapse; font-size: .92rem; background: var(--superficie);
+  border: 1px solid var(--borde); border-radius: var(--radio); }
+.tabla-res th, .tabla-res td { padding: 8px; text-align: left; border-bottom: 1px solid var(--borde); white-space: nowrap; }
+.tabla-res th { color: var(--apagado); font-weight: 600; font-size: .8rem; }
+.tabla-res tbody tr { cursor: pointer; }
+.tabla-res tbody tr.sel { background: var(--elevado); }
+.tabla-res .cam { font-weight: 700; }
+.conf-alta { color: var(--ok); } .conf-media { color: var(--plan); } .conf-baja { color: var(--ilegal); }

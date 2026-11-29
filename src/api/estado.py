@@ -312,6 +312,8 @@ def resumen(captura: str) -> dict:
         ruedas[p] = {"min_mm": f["fusion"]["min_mm"], "unc": f["fusion"]["unc"], "status": f["fusion"]["status"],
                      "legal": f["fusion"]["legal"], "needs_review": f["fusion"]["needs_review"],
                      "fuente": f["fusion"]["fuente"], "medida": f["flanco"]["medida"],
+                     "confianza": f["fusion"]["confianza"], "cambiar": f["fusion"]["cambiar"],
+                     "recomendacion": (f["fusion"].get("conclusion") or {}).get("recomendacion"),
                      "confirmado": f["confirmado"], "fotos": f["fotos"]}
     return {"captura": captura, "ruedas": ruedas}
 

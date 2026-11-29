@@ -68,7 +68,28 @@ function perfilSVG(p, ranuras) {
 }
 
 /* ---------- vista del coche ---------- */
+function pintarTabla() {
+  const tb = $("resBody"); tb.textContent = "";
+  const ruedas = (resumen && resumen.ruedas) || {};
+  $("resumen").hidden = !Object.keys(ruedas).length;
+  for (const p of POS) {
+    const r = ruedas[p];
+    if (!r) continue;
+    const tr = el("tr"); if (p === sel) tr.className = "sel";
+    const c1 = el("td"); c1.append(el("b", p), " " + NOMBRE[p]);
+    const mm = r.min_mm !== null ? fmt2(r.min_mm) + " ± " + fmt2(r.unc) + " mm" + (r.needs_review ? " ⚠" : "") : "sin medida";
+    const cam = el("td", r.cambiar || "—", "cam"); cam.style.color = COLOR[r.status] || "";
+    const cf = r.confianza;
+    const nivel = cf === null || cf === undefined ? "" : (cf >= 0.75 ? "alta" : cf >= 0.5 ? "media" : "baja");
+    const c5 = el("td", cf === null || cf === undefined ? "—" : Math.round(cf * 100) + " % (" + nivel + ")", nivel ? "conf-" + nivel : "");
+    tr.append(c1, el("td", r.medida || "—"), el("td", mm), cam, c5);
+    tr.addEventListener("click", () => { sel = p; pintarCoche(); cargarFicha(); });
+    tb.append(tr);
+  }
+}
+
 function pintarCoche() {
+  pintarTabla();
   const c = $("coche");
   c.querySelectorAll(".rueda").forEach(b => b.remove());
   for (const p of POS) {

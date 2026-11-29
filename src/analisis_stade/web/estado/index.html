@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estado de la rueda · Rodi</title>
-<link rel="stylesheet" href="static/estado.css?v=4">
+<link rel="stylesheet" href="static/estado.css?v=5">
 </head>
 <body>
 <header class="cab" id="cab">
@@ -12,6 +12,16 @@
 </header>
 
 <main>
+  <!-- resumen: profundidad prevista y si hay que cambiar cada rueda -->
+  <section class="resumen" id="resumen" hidden>
+    <table class="tabla-res">
+      <thead><tr><th>Rueda</th><th>Medida</th><th>Profundidad prevista</th><th>¿Cambiar?</th><th>Confianza</th></tr></thead>
+      <tbody id="resBody"></tbody>
+    </table>
+    <p class="nota">Profundidad mínima de la banda (visión clásica; el profundímetro manda si se introduce).
+      Confianza: alta ≥ 75 %, media ≥ 50 %, baja &lt; 50 %. Pulsa una fila para ver el detalle.</p>
+  </section>
+
   <!-- vista del coche: 4 ruedas clicables -->
   <section class="coche" id="coche" aria-label="Ruedas del vehículo">
     <div class="coche-cuerpo" aria-hidden="true"></div>
@@ -119,6 +129,6 @@
     <p class="sub" id="fAct"></p>
   </section>
 </main>
-<script src="static/estado.js?v=3"></script>
+<script src="static/estado.js?v=4"></script>
 </body>
 </html>

@@ -205,8 +205,33 @@ def fuse(silueta: dict | None = None, sombra: dict | None = None, flanco: dict |
               "motivos": motivos, "recomendaciones": recs, "vida_util_pct": vida,
               "umbrales_mm": {"legal": LEGAL_MIN_MM, "cambiar": CHANGE_MM, "planificar": PLAN_MM,
                               "nuevo": NEW_TIRE_MM}}
+    fusion["confianza"] = _confianza(fusion, S, W, flanco, profundimetro_mm)
+    fusion["cambiar"] = CAMBIAR_TEXTO.get(status)
     fusion["conclusion"] = conclusion(fusion, S, W, flanco, profundimetro_mm)
     return {"silueta": S, "sombra": W, "flanco": flanco, "fusion": fusion}
+
+
+CAMBIAR_TEXTO = {"ilegal": "Sí, ya", "cambiar": "Sí, pronto", "planificar": "Planificar", "correcto": "No"}
+
+
+def _confianza(fu: dict, S: dict | None, W: dict | None, flanco: dict, gauge: float | None) -> float | None:
+    """Confianza 0-1 de la profundidad final: la del método que la da, rebajada si la escala es por defecto
+    o si 1,6 mm cae dentro del margen de error. Profundímetro = 1."""
+    if fu["min_mm"] is None:
+        return None
+    if gauge is not None:
+        return 1.0
+    cs = []
+    if "silueta" in fu["fuente"] and S:
+        cs.append(S.get("confidence") or 0)
+    if "sombra" in fu["fuente"] and W:
+        cs.append(W.get("confidence") or 0)
+    c = max(cs) if cs else 0.3
+    if fu["fuente"] == ["silueta"] and flanco.get("ancho_fuente") != "flanco":
+        c *= 0.8                                           # escala con 205 mm por defecto
+    if fu["legal"] == "DUDOSO":
+        c *= 0.8
+    return round(min(c, 0.95), 2)
 
 
 ESTADO_TITULO = {"ilegal": "ILEGAL: sustituir de inmediato", "cambiar": "CAMBIAR PRONTO",
