@@ -37,7 +37,7 @@ def predict(img_bgr: np.ndarray, input_size: int = 518) -> tuple[np.ndarray, flo
     import torch.nn.functional as F
 
     model, proc = load()
-    rgb = img_bgr[:, :, ::-1]
+    rgb = np.ascontiguousarray(img_bgr[:, :, ::-1])  # strides negativos: torch no los acepta
     size = int(input_size) // 14 * 14
     t0 = time.perf_counter()
     inputs = proc(images=rgb, return_tensors="pt", size={"height": size, "width": size},
