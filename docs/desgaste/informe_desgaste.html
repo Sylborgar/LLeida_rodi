@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rodi Vision · Cómo medimos el desgaste de la banda</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  :root { --ink:#1d232b; --mute:#5b6572; --line:#dde2e8; --soft:#f4f6f8; --acc:#1f5f99;
+          --red:#c0392b; --ora:#e67e22; --yel:#d4ac0d; --grn:#27ae60; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); font-size: 10pt; line-height: 1.45; margin: 0; }
+  h1 { font-size: 24pt; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.3px; }
+  h2 { font-size: 15pt; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 2px solid var(--acc); color: var(--acc); }
+  h3 { font-size: 11.5pt; margin: 14px 0 5px; }
+  p { margin: 0 0 7px; }
+  ul, ol { margin: 0 0 8px; padding-left: 18px; }
+  li { margin-bottom: 2px; }
+  code, .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 8.8pt; background: var(--soft); padding: 0 3px; border-radius: 3px; }
+  .section { break-before: page; }
+  .keep { break-inside: avoid; }
+  .sub { color: var(--mute); font-size: 11.5pt; margin-bottom: 14px; }
+  .tag { display:inline-block; font-size: 8pt; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: var(--acc); margin-bottom: 4px; }
+  figure { margin: 8px 0 10px; break-inside: avoid; }
+  figure img { width: 100%; display: block; border: 1px solid var(--line); border-radius: 4px; }
+  figcaption { font-size: 8.6pt; color: var(--mute); margin-top: 3px; }
+  .row { display: flex; gap: 10px; align-items: flex-start; }
+  .row > * { flex: 1; min-width: 0; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0 12px; }
+  .kpi { border: 1px solid var(--line); border-radius: 6px; padding: 8px 9px; background: #fff; }
+  .kpi b { display:block; font-size: 17pt; line-height: 1.1; color: var(--acc); }
+  .kpi span { font-size: 8.4pt; color: var(--mute); }
+  .box { border: 1px solid var(--line); background: var(--soft); border-radius: 6px; padding: 9px 11px; margin: 8px 0 10px; break-inside: avoid; }
+  .box.warn { background: #fff8ec; border-color: #f0d6a8; }
+  .box.ok { background: #effaf3; border-color: #bfe5cc; }
+  .box.bad { background: #fdf0ee; border-color: #efc3bd; }
+  .box h3 { margin-top: 0; }
+  .formula { font-family: "Cambria Math", Cambria, serif; font-size: 12.5pt; text-align: center; margin: 8px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 8.9pt; margin: 6px 0 10px; break-inside: avoid; }
+  th, td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .pill { display:inline-block; padding: 0 7px; border-radius: 9px; font-size: 8.2pt; font-weight: 600; color:#fff; }
+  .p-red{background:var(--red)} .p-ora{background:var(--ora)} .p-yel{background:var(--yel)} .p-grn{background:var(--grn)} .p-gry{background:#7f8c8d}
+  .y { color: var(--grn); font-weight: 700; } .n0 { color: var(--red); font-weight: 700; } .w { color: var(--ora); font-weight: 700; }
+  /* Diagrama de arquitectura */
+  .arch { display: grid; grid-template-columns: 1.05fr 1.35fr 1fr; gap: 10px; align-items: stretch; margin: 8px 0 6px; }
+  .col { display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+  .node { border: 1.5px solid var(--line); border-radius: 6px; padding: 6px 8px; background:#fff; font-size: 8.8pt; }
+  .node b { display:block; font-size: 9.4pt; }
+  .node.in { border-color:#9fb3c8; background:#f3f7fb; }
+  .node.m1 { border-color:#b7b7b7; background:#f6f6f6; }
+  .node.m2 { border-color:#1f5f99; background:#eef4fa; }
+  .node.m3 { border-color:#27ae60; background:#eefaf2; }
+  .node.fu { border-color:#1d232b; background:#1d232b; color:#fff; }
+  .node.out { border-color:#d4ac0d; background:#fffbea; }
+  .arrow { text-align:center; color: var(--mute); font-size: 15pt; line-height: 1; }
+  .cover-band { background: linear-gradient(90deg, var(--red), var(--ora), var(--yel), var(--grn)); height: 6px; border-radius: 3px; margin: 0 0 16px; }
+  .foot { font-size: 8pt; color: var(--mute); margin-top: 10px; }
+  .two { columns: 2; column-gap: 16px; }
+  .two > * { break-inside: avoid; }
+  .small { font-size: 8.8pt; }
+</style>
+</head>
+<body>
+
+<!-- ===================== PORTADA / RESUMEN ===================== -->
+<div class="cover-band"></div>
+<div class="tag">Rodi Vision · HackEPS 2026 · Reto Rodi Motor Services</div>
+<h1>Cómo medimos el desgaste de la banda de rodadura</h1>
+<div class="sub">De dónde sale cada milímetro que aparece en la ficha de la rueda: tres métodos independientes, una fusión con reglas explícitas y sus límites, explicados sin trampas.</div>
+
+<div class="box">
+  <h3>Resumen en 30 segundos</h3>
+  <p>La pregunta que hay que responder es si este neumático <b>cumple el mínimo legal de 1,6 mm</b> y cuánto le queda. No existe ningún conjunto de datos público con fotos de neumáticos etiquetadas en milímetros y no teníamos profundímetro. En vez de entrenar una red a ciegas, atacamos el problema con <b>tres métodos que no dependen entre sí</b>:</p>
+  <ol>
+    <li><b>Modelo abierto de IA</b> (Depth Anything V2 + Roboflow): lo probamos a fondo, medimos sus fallos y lo degradamos a un apoyo, porque <b>no es métrico</b> a la escala de un surco.</li>
+    <li><b>Física de sombras + TWI</b>: con una linterna lateral, el propio testigo de desgaste (1,6 mm) sirve de regla. <b>No hace falta conocer el ángulo de la luz ni la distancia.</b></li>
+    <li><b>Visión clásica por silueta</b>: en el borde superior de la rueda, cada surco aparece como una muesca. Su altura es la profundidad real, sin escorzo.</li>
+  </ol>
+  <p style="margin:0">Una <b>fusión con reglas explícitas</b> combina los resultados: el profundímetro manda; un TWI a ras implica ilegal; si los métodos coinciden se promedian por su incertidumbre, y si discrepan se toma el más bajo y se pide revisión. <b>Cada resultado lleva su incertidumbre y el motivo cuando hay que revisarlo.</b></p>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><b>3 + 1</b><span>métodos de medida + fusión con reglas trazables</span></div>
+  <div class="kpi"><b>±0,25 mm</b><span>silueta en la foto real (2,08 mm en el surco más gastado)</span></div>
+  <div class="kpi"><b>0 / 5</b><span>ruedas ilegales sin detectar (sombras, 24 ruedas sintéticas)</span></div>
+  <div class="kpi"><b>45</b><span>tests automáticos en verde · todo en CPU · 3 notebooks reproducibles</span></div>
+</div>
+
+<div class="box warn">
+  <h3>Lo que hay que saber antes de leer</h3>
+  <p style="margin:0">Teníamos <b>una sola rueda real fotografiada y cero medidas con profundímetro</b>. Por eso gran parte de la validación se ha hecho con <b>datos sintéticos generados por nosotros</b>, con profundidad conocida. Los errores con sintéticos son optimistas. Lo decimos en cada sección y lo detallamos en <a href="#limitaciones">Limitaciones</a>. El sistema está construido para <b>no inventar</b>: si una medida no es fiable, no publica estado y explica por qué.</p>
+</div>
+
+<h3>Semáforo que usa toda la aplicación</h3>
+<table>
+  <tr><th>Estado</th><th>Profundidad mínima</th><th>Qué significa para el cliente</th></tr>
+  <tr><td><span class="pill p-red">ILEGAL</span></td><td>&lt; 1,6 mm</td><td>Por debajo del mínimo legal (RGV anexo VII · Directiva 89/459/CEE). Sustituir de inmediato.</td></tr>
+  <tr><td><span class="pill p-ora">CAMBIAR</span></td><td>1,6 – 2,2 mm</td><td>Legal, pero en el límite: cambiar pronto.</td></tr>
+  <tr><td><span class="pill p-yel">PLANIFICAR</span></td><td>2,2 – 4 mm</td><td>Planificar el cambio. Con lluvia, la frenada empeora claramente por debajo de unos 3 mm.</td></tr>
+  <tr><td><span class="pill p-grn">CORRECTO</span></td><td>&gt; 4 mm</td><td>Dibujo en buen estado (un neumático nuevo tiene unos 8 mm).</td></tr>
+</table>
+
+<!-- ===================== ARQUITECTURA ===================== -->
+<div class="section">
+<h2>1 · Visión general: de la foto al veredicto</h2>
+<p>La aplicación de recepción del taller ya hace fotos de cada rueda: el flanco, que leemos con <b>Gemini</b> para obtener la medida y el DOT, y la banda. A partir de esas fotos, tres análisis trabajan en paralelo y una fusión decide.</p>
+
+<div class="arch keep">
+  <div class="col">
+    <div class="node in"><b>Foto de la banda</b>rueda de pie, foto frontal</div>
+    <div class="node in"><b>Foto con linterna</b>opcional, a unos 45° de un lado</div>
+    <div class="node in"><b>Lectura del flanco</b>Gemini: 205/55 R16 → ancho de sección; DOT → antigüedad</div>
+    <div class="node in"><b>Profundímetro</b>opcional, lo introduce el técnico</div>
+  </div>
+  <div class="col">
+    <div class="node m1"><b>① Modelo abierto</b>Depth Anything V2 + Roboflow · relieve relativo, estado global. Apoyo y control de coherencia.</div>
+    <div class="node m2"><b>② Sombra + TWI</b>longitud de sombra en el fondo y sobre el TWI → mm sin conocer el ángulo · estado del TWI (E)</div>
+    <div class="node m3"><b>③ Silueta clásica</b>muescas del borde superior → mm; la escala sale del ancho de sección</div>
+  </div>
+  <div class="col">
+    <div class="node fu"><b>Fusión</b>profundímetro &gt; TWI a ras &gt; media ponderada por 1/σ² &gt; el más bajo y revisión</div>
+    <div class="arrow">↓</div>
+    <div class="node out"><b>Ficha de la rueda</b>mm ± σ · semáforo · CUMPLE / NO_CUMPLE / DUDOSO · patrón de desgaste · recomendaciones · motivo de revisión</div>
+  </div>
+</div>
+<p class="small" style="color:var(--mute)">Todo corre en CPU, en un servidor con Apache y FastAPI: <code>/api/estado/{captura}/{pos}</code> devuelve la ficha y <code>/api/estado/?captura=…</code> la muestra dentro del expediente.</p>
+
+<h3>Principios de diseño</h3>
+<div class="two small">
+  <div><b>Medir, no adivinar.</b> Cada milímetro sale de una geometría que se puede explicar con un dibujo: la sombra, la muesca o la escala del TWI. Usamos modelos de IA solo donde aportan, como segmentar o dar un estado global.</div>
+  <div><b>Referencias físicas que ya trae el neumático.</b> El TWI mide 1,6 mm por norma, y el ancho de sección está escrito en el flanco. Por eso no hace falta ningún patrón de calibración externo.</div>
+  <div><b>Incertidumbre explícita.</b> Cada resultado lleva su ±σ. Si el 1,6 mm cae dentro de ±2σ, el veredicto legal es <b>DUDOSO</b> y se pide confirmación.</div>
+  <div><b>Fallar de forma honesta.</b> Si la foto no sirve, el sistema devuelve <code>SIN_MEDIDA</code> con el motivo, o los mm sin estado (<code>status: null</code>). Nunca rompe el flujo del taller.</div>
+  <div><b>Contrastar.</b> Los métodos son independientes. Si discrepan, gana el más prudente (el valor más bajo) y queda escrito el porqué.</div>
+  <div><b>Reproducible.</b> Cada cifra de este documento sale de un notebook que se puede volver a ejecutar (03, 04 y 05) y de 45 tests automáticos.</div>
+</div>
+</div>
+
+<!-- ===================== METODO 1 ===================== -->
+<div class="section">
+<div class="tag">Notebook 03 · <span class="mono">pipeline.py</span>, <span class="mono">depth/</span>, <span class="mono">geometry/</span></div>
+<h2>2 · Método 1 · Modelo abierto: Depth Anything V2 + Roboflow</h2>
+<p><b>Hipótesis.</b> Un modelo de profundidad monocular preentrenado podría “ver” el relieve de los surcos. Si encontramos el TWI en ese relieve, conocemos una altura real (1,6 mm) y podemos pasar todo a milímetros.</p>
+
+<h3>Qué construimos</h3>
+<ol class="small">
+  <li><b>Roboflow <code>tire-tread/5</code></b>: estado global NORMAL / BAD / BALD, para toda la banda y por zona. Con caché por sha256 y sin bloquear el resto si no hay red.</li>
+  <li><b>Depth Anything V2 Small</b> (CPU, entrada de 770 px): segmenta la rueda sin máscara (el objeto cercano más grande, con Otsu).</li>
+  <li><b>Rectificación por franjas</b>: 12 homografías, una por franja, que siguen la curvatura del contorno. Guardamos H y H⁻¹ para volver a proyectar el mapa sobre la foto.</li>
+  <li><b>Surcos</b>: perfil por columna (intensidad + relieve), con <code>find_peaks</code>, repartido en las zonas A / CENTRO / B.</li>
+  <li><b>TWI</b>: máximo local en el fondo de cada surco, con <b>consenso entre surcos</b> para descartar piedras y suciedad.</li>
+  <li><b>Escala</b>: <span class="mono">a = 1,6 / (d<sub>TWI</sub> − d<sub>fondo</sub>)</span>, y profundidad <span class="mono">= a · (d<sub>nervio</sub> − d<sub>fondo</sub>)</span>. Con eso se construye una rejilla de 24×60, el mapa de calor y el diagnóstico.</li>
+</ol>
+
+<figure>
+  <img src="img/real_segmentacion.jpg" alt="Foto real, máscara y surcos detectados">
+  <figcaption><b>Foto real de la rueda.</b> Izquierda: original. Centro: máscara de la rueda con Depth Anything y Otsu. Derecha: las 12 franjas de rectificación y los 4 surcos detectados, coloreados por zona.</figcaption>
+</figure>
+
+<div class="row">
+  <div>
+    <h3 style="margin-top:4px">Resultado en la foto real</h3>
+    <p class="small">Zona A 1,87 · centro 2,53 · zona B 2,54 mm → <span class="pill p-ora">CAMBIAR</span>, con <b>confianza 0,28</b>. Se encontraron TWI alineados en los 4 surcos (CV de la escala del 11,7 %).</p>
+    <p class="small">Cambiando parámetros que <b>no deberían</b> afectar al resultado (resolución de entrada 518/630/770/910, 1 o 12 homografías, fila de medida), los valores por zona oscilan entre <b>1,3 y 4,6 mm</b>. A 518 px el modelo ni siquiera ve los surcos.</p>
+  </div>
+  <div>
+    <h3 style="margin-top:4px">Lo pusimos a prueba y no superó el examen</h3>
+    <table>
+      <tr><th>Comprobación</th><th></th></tr>
+      <tr><td>Banda localizada sin máscara</td><td class="y">✓</td></tr>
+      <tr><td>4 surcos y TWI en los 4</td><td class="y">✓</td></tr>
+      <tr><td>Escala coherente entre surcos (CV ≤ 30 %)</td><td class="y">✓</td></tr>
+      <tr><td>Relieve estable entre filas (ganancia ≤ ×2)</td><td class="n0">✗ ×5,2</td></tr>
+      <tr><td>Estable ante variantes (rango ≤ 0,5 mm)</td><td class="n0">✗ varía 1,3–2,1 mm</td></tr>
+      <tr><td>Coherente con Roboflow</td><td class="n0">✗ dice NORMAL</td></tr>
+    </table>
+  </div>
+</div>
+</div>
+
+<div class="section">
+<div class="row">
+  <figure style="flex:0.62">
+    <img src="img/real_overlay.jpg" alt="Mapa de calor proyectado sobre la rueda real">
+    <figcaption>Mapa de desgaste proyectado sobre la foto (H⁻¹). <b>Visualmente convincente… y precisamente por eso lo pusimos a prueba.</b></figcaption>
+  </figure>
+  <div style="flex:1.38">
+    <figure style="margin-top:0">
+      <img src="img/da_mapas.jpg" alt="Depth Anything a 518 y 770">
+      <figcaption>Profundidad relativa a 518 y 770 px. El modelo segmenta la rueda muy bien, pero el relieve de cada surco es de unas centésimas de unidad y cambia con la resolución de entrada.</figcaption>
+    </figure>
+    <div class="box small">
+      <h3>Conclusión y decisión</h3>
+      <p>Depth Anything es excelente para <b>segmentar</b> la rueda, pero <b>no es métrico a la escala de un surco</b> (milímetros sobre una rueda de 60 cm). Roboflow solo da una etiqueta global débil: dijo <i>NORMAL</i> (confianza 0,53) en una rueda de unos 2 mm. No hicimos pasar este resultado por una medida: <b>lo medimos, documentamos por qué falla y lo relegamos a un papel de apoyo</b>. Se sigue usando para segmentar, para el control de coherencia, que marca la incoherencia en <code>reason</code>, y como método de comparación.</p>
+      <p style="margin:0">Esta prueba es la que nos llevó a buscar métodos con <b>física detrás</b>, que vienen a continuación.</p>
+    </div>
+  </div>
+</div>
+<figure>
+  <img src="img/da_artefacto.jpg" alt="Artefacto del relieve de Depth Anything">
+  <figcaption><b>El hallazgo clave.</b> A la derecha, el relieve nervio-fondo que “ve” Depth Anything crece ×5,2 entre filas cercanas, aunque el desgaste real sea el mismo: depende de la resolución y del ángulo. Con una escala única (izquierda), el mapa sale rojo arriba y verde abajo, y eso es un artefacto, no desgaste. Normalizando por filas (centro) se conserva el patrón A / CENTRO / B, pero el desgaste a lo largo de la banda deja de poder medirse.</figcaption>
+</figure>
+</div>
+
+<!-- ===================== METODO 2 ===================== -->
+<div class="section">
+<div class="tag">Notebook 04 · <span class="mono">pipeline_shadow.py</span>, <span class="mono">shadow/</span>, <span class="mono">twi_state/</span>, <span class="mono">session.py</span></div>
+<h2>3 · Método 2 · Física de sombras + el TWI como regla</h2>
+<p><b>Idea.</b> Con una linterna a un lado, a una elevación θ, la pared del surco proyecta sobre el fondo una sombra de longitud proporcional a la profundidad <i>D</i>. Sobre el TWI, que levanta el fondo 1,6 mm, la sombra es más corta. <b>Comparando las dos sombras desaparecen a la vez el ángulo de la luz y la escala de la foto:</b></p>
+
+<div class="formula keep">
+  s<sub>fondo</sub> = D / tan θ &nbsp;&nbsp;·&nbsp;&nbsp; s<sub>TWI</sub> = (D − 1,6) / tan θ
+  &nbsp;&nbsp;⟹&nbsp;&nbsp;
+  <b>D = 1,6 · s<sub>fondo</sub> / (s<sub>fondo</sub> − s<sub>TWI</sub>)</b>
+</div>
+
+<figure>
+  <img src="img/sombra_principio.jpg" alt="Principio de la sombra en un corte de surco">
+  <figcaption>Corte transversal de un surco. Surco profundo (6 mm): la sombra sobre el TWI (morado) es casi tan larga como la del fondo (negro). Surco gastado (2,2 mm): la sombra sobre el TWI casi desaparece. <b>La relación entre las dos longitudes es la profundidad.</b></figcaption>
+</figure>
+
+<h3>Ingeniería para que funcione con una foto de móvil</h3>
+<ul class="small">
+  <li><b>Canto redondeado del nervio.</b> El borde del nervio no es un escalón perfecto y añade una sombra propia <i>c = f · anchura del surco</i>. Así que <span class="mono">D = k · (s<sub>fondo</sub> − c)</span>, con <span class="mono">k = 1,6 / (s<sub>fondo</sub> − s<sub>TWI</sub>)</span>. Sobre el TWI el canto da menos sombra (<i>c<sub>TWI</sub> = c · min(1, (D − 1,6)/h<sub>0</sub>)</i>), y el sistema se resuelve por <b>punto fijo</b>. <b>f es el único parámetro que hay que calibrar.</b></li>
+  <li><b>La sombra se mide por área de déficit de luz</b>, no por umbral. Así la medida sigue siendo lineal aunque la foto esté desenfocada.</li>
+  <li><b>Se resta la foto ambiente</b> para aislar la luz de la linterna, y las fotos hechas a pulso se <b>alinean con ECC</b>.</li>
+  <li>El <b>TWI se localiza por consenso entre surcos</b>. Las caídas finas y aisladas son láminas y se descartan por longitud; la suciedad se descarta por consenso.</li>
+  <li><b>Con una segunda linterna</b>, desde el otro lado, se obtiene una medida independiente. Si la izquierda y la derecha no coinciden de forma sistemática, hay <i>feathering</i> (nervios en diente de sierra).</li>
+  <li><b>Comprobación de que la luz es lateral</b> (<code>lateral_evidence</code>). Una foto normal también tiene surcos oscuros, así que si no se puede verificar la sombra se dan los mm, pero <b>no se publica estado</b>.</li>
+</ul>
+
+<div class="row">
+  <figure style="flex:1.25">
+    <img src="img/sombra_render.jpg" alt="Render sintético ambiente / linterna izquierda / derecha">
+    <figcaption>Fotos sintéticas: ambiente, linterna izquierda y linterna derecha. En la fila del TWI se ve la sombra más corta.</figcaption>
+  </figure>
+  <figure style="flex:0.75">
+    <img src="img/sombra_debug_twi.jpg" alt="Detalle de medida sobre el TWI">
+    <figcaption>Sombras medidas (naranja) y TWI detectados (verde) en el escenario <i>cambiar</i>. Valor real: 2,0 / 2,1 / 2,1 / 2,0 mm. Estimado: 2,0 / 2,1 / 2,1 / 2,0 mm.</figcaption>
+  </figure>
+</div>
+</div>
+
+<div>
+<h3>¿Por qué datos sintéticos? Un generador físico hecho a medida</h3>
+<p class="small">No hay fotos públicas con linterna lateral y profundidad medida. Escribimos <code>shadow/synth.py</code>, un render físico con <b>profundidad conocida</b> que incluye sombras proyectadas, láminas, suciedad, curvatura del cilindro, luz paralela o puntual a 15-40 cm, ruido, compresión JPEG y movimiento de la cámara. Sirve para probar el pipeline de principio a fin, para los tests y para preentrenar el clasificador del TWI. <b>No sustituye a la validación real</b>, y el render usa el mismo modelo físico que la medida, así que los resultados son optimistas.</p>
+
+<figure>
+  <img src="img/sombra_eval.jpg" alt="Evaluación con 24 ruedas sintéticas aleatorias">
+  <figcaption>Evaluación con <b>24 ruedas sintéticas aleatorias</b> que no se usaron para ajustar nada: profundidad de 1 a 7,5 mm distinta en cada surco, linterna a 42-55°, curvatura de 0 a 35°, suciedad y movimiento. Banda verde: ±0,5 mm, el criterio del reto.</figcaption>
+</figure>
+
+<div class="row">
+  <div>
+    <table>
+      <tr><th>Métrica (24 ruedas sintéticas, 96 surcos)</th><th class="n">Valor</th></tr>
+      <tr><td>Error medio absoluto (MAE)</td><td class="n"><b>0,28 mm</b></td></tr>
+      <tr><td>Percentil 90 del error</td><td class="n">0,64 mm</td></tr>
+      <tr><td>Sesgo</td><td class="n">+0,07 mm</td></tr>
+      <tr><td>Estado correcto por rueda</td><td class="n"><b>88 %</b></td></tr>
+      <tr><td>Correcto o frontera marcada para revisión</td><td class="n">96 %</td></tr>
+      <tr><td>Ruedas ilegales sin detectar</td><td class="n"><b>0 de 5</b></td></tr>
+    </table>
+  </div>
+  <div>
+    <table>
+      <tr><th>MAE por rango de profundidad</th><th class="n">mm</th></tr>
+      <tr><td>&lt; 1,6 (ilegal)*</td><td class="n">0,62</td></tr>
+      <tr><td>1,6 – 2,2 (cambiar)</td><td class="n">0,09</td></tr>
+      <tr><td>2,2 – 4 (planificar)</td><td class="n">0,20</td></tr>
+      <tr><td>&gt; 4 (correcto)</td><td class="n">0,27</td></tr>
+    </table>
+    <p class="small" style="color:var(--mute)">* Con el TWI a ras ya no queda escalón con el que medir, así que el método da una cota (“≤ 1,6”) y el estado ILEGAL sale del TWI a ras. Por eso los mm de este rango son peores, pero ninguna rueda ilegal se ha escapado.</p>
+  </div>
+</div>
+
+<h3>Sensibilidad: así se definió el protocolo de captura</h3>
+<table>
+  <tr><th>MAE (mm) según el ángulo de la linterna</th><th class="n">35°</th><th class="n">40°</th><th class="n">45°</th><th class="n">50°</th><th class="n">55°</th><th class="n">60°</th><th class="n">65°</th></tr>
+  <tr><td>Surco de 2 mm</td><td class="n">0,03</td><td class="n">0,03</td><td class="n">0,02</td><td class="n">0,08</td><td class="n">0,18</td><td class="n">0,25</td><td class="n">0,74</td></tr>
+  <tr><td>Surco de 5 mm</td><td class="n">0,05</td><td class="n">0,43</td><td class="n">0,31</td><td class="n">0,33</td><td class="n">0,46</td><td class="n">0,30</td><td class="n">0,06</td></tr>
+  <tr><td>Surco de 7 mm</td><td class="n">1,32</td><td class="n">0,99</td><td class="n">0,42</td><td class="n">0,56</td><td class="n">0,69</td><td class="n">0,41</td><td class="n">0,07</td></tr>
+</table>
+<p class="small">Por debajo de unos 40°, la sombra llena el surco de un neumático nuevo, y el sistema lo detecta y da una cota inferior (“≥”). Por encima de unos 55°, la sombra del TWI mide pocos píxeles y el sistema lo avisa. <b>De ahí sale el protocolo: linterna a unos 45°.</b> Si se quita la foto ambiente, el error a 4,5 mm sube de 0,06 a 0,84 mm, y por eso la pedimos. El ruido ×3, un movimiento de 4 px, la luz puntual a 15 cm o una curvatura de 40° dejan el error por debajo de 0,15 mm.</p>
+</div>
+
+<div>
+<h3>Calibración con pocos datos: un solo número</h3>
+<div class="box ok small">
+  Simulamos el caso real: sistema sin calibrar (<i>f</i> = 0) y <b>5 medidas de profundímetro</b>. <code>shadow/calibrate.py</code> ajusta <i>f</i> = 0,055 y el MAE en 35 surcos de prueba baja de <b>0,43 a 0,09 mm</b>. En el taller bastan 3-5 medidas con un profundímetro de unos 10 €: <code>python -m src.analisis_stade.shadow.calibrate --gauge gauge.csv</code>.
+</div>
+
+<h3>E · Estado del TWI: una segunda opinión que no necesita mm</h3>
+<div class="row">
+  <div style="flex:1.5" class="small">
+    <p>La misma relación de sombras dice si el TWI está <b>a ras / casi / visible / hundido</b>, que corresponde a ilegal / cambiar / planificar / correcto, y con probabilidades.</p>
+    <ul>
+      <li><b>Reglas sin entrenar</b> (mandan hoy): probabilidades calculadas a partir del cociente de sombras y su incertidumbre.</li>
+      <li><b>Clasificador para pocos datos</b>: regresión logística sobre unas 55 características de perfil, no sobre píxeles. Con 311 ejemplos sintéticos, validación GroupKFold: <b>85 % de acierto</b> y solo un <b>1 % de errores de dos clases o más</b>. Hoy pesa 0,25 frente a las reglas; con etiquetas reales sube hasta 0,6.</li>
+      <li><b>Herramienta de etiquetado incluida</b>: genera recortes de cada TWI y hojas de contacto para anotar la clase visual o el valor del profundímetro.</li>
+    </ul>
+  </div>
+  <figure style="flex:0.6">
+    <img src="img/twi_confusion.jpg" alt="Matriz de confusión del clasificador de TWI">
+    <figcaption>Matriz de confusión con sintéticos. Los errores caen en clases vecinas.</figcaption>
+  </figure>
+</div>
+
+<h3>Diagnóstico: el patrón de desgaste cuenta qué le pasa al coche</h3>
+<figure>
+  <img src="img/sombra_escenarios.jpg" alt="Escenarios de desgaste">
+  <figcaption>Escenarios de demo: <b>hombro gastado</b> (alineación), <b>sobrepresión</b> (centro gastado), <b>feathering</b> (detectado con las dos linternas) e <b>ilegal</b> (TWI a ras). Cada uno lleva su recomendación y respeta las restricciones de rotación de la rueda (direccional ROTATION o asimétrica OUTSIDE/INSIDE, que se leen en el flanco).</figcaption>
+</figure>
+<div class="row">
+  <figure style="flex:1.3">
+    <img src="img/sombra_plano.jpg" alt="Plano de frenada detectado alrededor de la rueda">
+    <figcaption>Con <b>una foto en cada uno de los 6 TWI</b>, cada posición se mide con su propio TWI y se pueden comparar entre sí. Aquí se detecta un <b>plano de frenada</b> en p3 (real 2,85 mm, medido 2,74). También detecta el <i>cupping</i>.</figcaption>
+  </figure>
+  <div style="flex:0.7" class="box warn small">
+    <b>Con la foto real (sin linterna)</b> el método se niega a dar estado: <code>method: shadow_unverified</code>, <code>status: null</code>, con el motivo “sin foto ambiente ni otra linterna no se puede comprobar que la sombra sea de la linterna”. <b>Preferimos no contestar a contestar mal.</b>
+  </div>
+</div>
+</div>
+
+<!-- ===================== METODO 3 ===================== -->
+<div class="section">
+<div class="tag">Notebook 05 · <span class="mono">silhouette.py</span></div>
+<h2>4 · Método 3 · Visión clásica por la silueta superior</h2>
+<p><b>Idea.</b> Con la rueda de pie y la foto frontal, el borde superior de la banda se ve <b>de perfil</b> contra el fondo. Ahí la línea de visión es tangente a la rueda y va a lo largo de las ranuras longitudinales, así que cada ranura aparece como una <b>muesca en la silueta</b>. <b>La altura de la muesca es la profundidad real, sin escorzo.</b> La escala en mm/px sale del <b>ancho de sección</b> que Gemini lee en el flanco (por ejemplo, 205 en 205/55 R16).</p>
+
+<figure>
+  <img src="img/sil_recorte.jpg" alt="Localización y recorte de la parte superior">
+  <figcaption>Localización automática del borde superior (cian) y del ancho de la rueda (amarillo), por la baja croma de la goma en Lab. A la derecha, el recorte ampliado ×4: las ranuras se ven como muescas.</figcaption>
+</figure>
+
+<h3>El pipeline, paso a paso (sin redes neuronales)</h3>
+<ol class="small">
+  <li><b>Umbral por columna</b>: el punto medio entre el fondo (por encima) y la goma (por debajo). El fondo cambia a lo ancho (hormigón, marco, cristal) y un Otsu global no sirve: la goma gastada iluminada está en torno a 155 y el hormigón en torno a 205. Se hacen dos pasadas.</li>
+  <li><b>Borde subpíxel</b>: el borde se lleva al máximo del gradiente vertical (vértice de una parábola), que no depende de los niveles estimados. <b>Ruido del borde: 0,14 px ≈ 0,05 mm.</b></li>
+  <li><b>Línea base de la corona</b> sin muescas. Solo se usan las columnas con buen contraste, y los tramos con fondo oscuro se descartan solos.</li>
+  <li><b>Muescas = residuo entre borde y línea base</b>, convertido a mm con la escala del flanco y comparado con el mínimo legal en los 3/4 centrales de la banda.</li>
+  <li><b>Control de formato</b>: <code>format_score</code> rechaza las fotos de flanco o tomadas de lado, que devuelven <code>SIN_MEDIDA</code> con el motivo.</li>
+</ol>
+
+<figure>
+  <img src="img/sil_debug.jpg" alt="Silueta de la rueda real con las muescas medidas">
+  <figcaption><b>Rueda real.</b> Máscara de goma (verde), borde superior (rojo), línea base (azul) y muescas medidas (naranja). Abajo, la profundidad de cada muesca. Las tres ranuras principales salen claras.</figcaption>
+</figure>
+
+<figure>
+  <img src="img/sil_perfil.jpg" alt="Perfil en mm con umbrales legales">
+  <figcaption>Perfil en mm a lo largo de la corona con los umbrales del semáforo. <b>2,16 · 2,19 · 2,08 mm (±0,25)</b>: legal, pero en zona de <span class="pill p-ora">CAMBIAR</span>, con un 7,5 % de vida útil restante.</figcaption>
+</figure>
+</div>
+
+<div>
+<h3>Validación y sensibilidad</h3>
+<div class="row">
+  <div>
+    <table>
+      <tr><th>Muescas sintéticas de profundidad conocida</th><th class="n">mm</th></tr>
+      <tr><td>Error medio absoluto (15 ranuras, 1,2-5,6 mm)</td><td class="n"><b>0,033</b></td></tr>
+      <tr><td>Error máximo</td><td class="n">0,060</td></tr>
+    </table>
+    <table>
+      <tr><th>Ancho de sección supuesto</th><th class="n">185</th><th class="n">205</th><th class="n">225</th></tr>
+      <tr><td>Mínimo medido (mm)</td><td class="n">1,88</td><td class="n">2,08</td><td class="n">2,28</td></tr>
+    </table>
+    <p class="small">La escala es proporcional al ancho de sección: <b>por eso la lectura del flanco con Gemini alimenta este método</b>.</p>
+  </div>
+  <div>
+    <table>
+      <tr><th>Resolución de la foto</th><th class="n">Ancho</th><th class="n">Mín. (mm)</th><th class="n">±</th><th>Veredicto</th></tr>
+      <tr><td>100 %</td><td class="n">1200 px</td><td class="n">2,08</td><td class="n">0,25</td><td>CUMPLE</td></tr>
+      <tr><td>75 %</td><td class="n">900 px</td><td class="n">1,95</td><td class="n">0,31</td><td>CUMPLE</td></tr>
+      <tr><td>50 %</td><td class="n">600 px</td><td class="n">1,59</td><td class="n">0,68</td><td>DUDOSO</td></tr>
+      <tr><td>25 %</td><td class="n">300 px</td><td class="n">1,56</td><td class="n">1,35</td><td>DUDOSO</td></tr>
+    </table>
+    <p class="small">Con menos píxeles el desenfoque redondea las muescas y la profundidad <b>se subestima</b>, pero la incertidumbre crece a la vez y el veredicto pasa a DUDOSO. <b>El sistema sabe cuándo no sabe.</b></p>
+  </div>
+</div>
+
+<!-- ===================== FUSION ===================== -->
+<h2 style="margin-top:14px">5 · Fusión: un veredicto único y trazable</h2>
+<div class="row small">
+  <div>
+    <ol>
+      <li><b>Profundímetro</b>: si el técnico mide, su valor manda (σ = 0,1 mm).</li>
+      <li><b>El TWI manda</b>: si la sombra está verificada y ve el TWI a ras, la rueda es ILEGAL aunque los mm digan otra cosa.</li>
+      <li><b>Silueta y sombra coinciden</b> (|a − b| ≤ 2σ): media ponderada por 1/σ².</li>
+      <li><b>Discrepan</b>: se toma la más baja, se marca <code>needs_review</code> y se escribe el motivo.</li>
+      <li><b>Veredicto legal</b>: CUMPLE / NO_CUMPLE, o <b>DUDOSO</b> si el 1,6 mm cae dentro de ±2σ.</li>
+      <li><b>Más el flanco</b>: con 10 años o más, sustituir por antigüedad; con 6 o más, revisar grietas.</li>
+    </ol>
+  </div>
+  <div>
+    <table>
+      <tr><th colspan="2">La misma rueda real, vista por cada método</th></tr>
+      <tr><td>Roboflow</td><td>NORMAL (conf. 0,53) → <span class="w">incoherente</span></td></tr>
+      <tr><td>① Depth Anything</td><td>1,9 mm, pero entre 1,3 y 4,6 según los parámetros (conf. 0,28) → solo apoyo</td></tr>
+      <tr><td>② Sombra + TWI</td><td>no publica: falta la foto con linterna</td></tr>
+      <tr><td>③ Silueta</td><td><b>2,08 ± 0,25 mm</b></td></tr>
+      <tr><td><b>Fusión</b></td><td><b>2,08 ± 0,33 mm</b> → <span class="pill p-ora">CAMBIAR</span> · legal <b>DUDOSO</b> · revisar con profundímetro</td></tr>
+    </table>
+  </div>
+</div>
+<p class="small">La ficha final no se limita a decir “2,08 mm”. Dice: <i>“cambiar pronto; el 1,6 mm cae dentro de ±2σ (2,08 ± 0,33), así que confirmar con profundímetro; la escala se ha tomado con 205 mm porque falta la lectura del flanco”</i>. <b>Cada frase de la ficha sale de una regla del código.</b></p>
+</div>
+
+<!-- ===================== INGENIERIA ===================== -->
+<div class="section">
+<h2>6 · Qué hay detrás: ingeniería verificable</h2>
+<table>
+  <tr><th>Pieza</th><th>Qué hace</th></tr>
+  <tr><td><code>analisis_stade/</code> (~5.500 líneas de Python)</td><td>Los tres métodos, la rectificación, el mapa de calor, el diagnóstico, la sesión de 6 posiciones, la fusión y la API</td></tr>
+  <tr><td><code>shadow/synth.py</code></td><td>Generador físico de fotos sintéticas con profundidad conocida (la “verdad” que no teníamos)</td></tr>
+  <tr><td><code>shadow/calibrate.py</code></td><td>Calibra el único parámetro libre (<i>f</i>) con 3-5 medidas de profundímetro</td></tr>
+  <tr><td><code>twi_state/</code></td><td>Reglas, clasificador para pocos datos, exportación de recortes y hojas de contacto para etiquetar</td></tr>
+  <tr><td><code>calib/</code> + <code>label_gauge.html</code></td><td>Herramienta para recoger medidas de profundímetro sobre la foto y entrenar una corrección. Solo se activa si mejora el MAE</td></tr>
+  <tr><td><code>fusion.py</code> + <code>/api/estado/</code></td><td>Veredicto único, integrado en el expediente de la web del taller</td></tr>
+  <tr><td>Notebooks 03 · 04 · 05</td><td>Cada cifra de este documento, reproducible paso a paso, <b>incluidos los fallos</b></td></tr>
+  <tr><td>45 tests automáticos</td><td>Física de sombras, silueta, escala, proyección, esquema del JSON, diagnóstico y API</td></tr>
+</table>
+
+<div class="box">
+  <h3>Decisiones que tomamos midiendo, no suponiendo</h3>
+  <ul class="small" style="margin:0">
+    <li>Descartamos Depth Anything como fuente de mm <b>después de medir</b> que su relieve cambia ×5,2 entre filas y hasta 2 mm entre variantes.</li>
+    <li>Normalizamos el mapa monocular por filas <b>porque vimos el artefacto</b> rojo arriba / verde abajo.</li>
+    <li>Fijamos la linterna a unos 45° y pedimos la foto ambiente <b>por la tabla de sensibilidad</b>: sin ambiente, el error pasa de 0,06 a 0,84 mm.</li>
+    <li>Reducimos todo lo calibrable a <b>un solo parámetro</b> para que 3-5 medidas basten.</li>
+    <li>Añadimos la verificación de luz lateral <b>porque una foto normal engañaba</b> al método de sombras.</li>
+    <li>Pasamos de un umbral Otsu global a un <b>umbral por columna con borde subpíxel</b> porque el fondo real (hormigón, cristal) rompía el método.</li>
+  </ul>
+</div>
+
+<!-- ===================== LIMITACIONES ===================== -->
+</div>
+<div class="section">
+<h2 id="limitaciones">7 · Limitaciones (sin maquillaje)</h2>
+<div class="box bad small">
+  <b>La limitación principal es la falta de datos.</b> No existe ningún dataset público con fotos de neumáticos etiquetadas en mm (revisamos Roboflow tire-tread, tire-detect, TireWear_v2, Kaggle y la literatura: los datasets con medida real son privados). Durante el reto tuvimos <b>una rueda real fotografiada y cero medidas con profundímetro</b>. Por eso <b>ningún error en mm de este documento está validado todavía con una medida real.</b>
+</div>
+<table class="small">
+  <tr><th>Limitación</th><th>Impacto</th><th>Qué hace el sistema hoy</th></tr>
+  <tr><td><b>Datos simulados</b></td><td>Los MAE de 0,28 mm (sombra) y 0,03 mm (silueta) se han medido con sintéticos renderizados con la misma física que la medida: son <b>optimistas</b></td><td>Se presentan como pruebas del pipeline, no como precisión real</td></tr>
+  <tr><td><i>f</i> sin calibrar (canto del nervio)</td><td>Sin calibrar, el error sube unos 0,3 mm</td><td>Valor por defecto sacado de sintéticos. 3-5 medidas lo fijan</td></tr>
+  <tr><td>Frontera 1,4-2,0 mm</td><td>0,2 mm equivalen a 1-2 px de sombra</td><td><code>status_alternative</code> + revisión. Ningún ilegal escapado en sintéticos</td></tr>
+  <tr><td>Silueta: escala por el ancho de sección</td><td>Error de ±5-10 % si no hay lectura del flanco</td><td>Usa la lectura de Gemini. Sin ella, 205 mm por defecto y aviso</td></tr>
+  <tr><td>Silueta: formato de foto</td><td>Necesita la rueda de pie, foto frontal y fondo claro detrás de la corona</td><td><code>SIN_MEDIDA</code> con el motivo (las 7 fotos de prueba que no cumplían el formato se rechazaron, cada una con su motivo)</td></tr>
+  <tr><td>Silueta: resolución</td><td>Con pocas px por ranura, la profundidad se subestima</td><td>La incertidumbre crece y el veredicto pasa a DUDOSO</td></tr>
+  <tr><td>Sombra: protocolo</td><td>Requiere linterna a unos 45°, foto ambiente y un TWI en el encuadre</td><td>Sin verificación: mm sin estado y confianza ≤ 0,3</td></tr>
+  <tr><td>Monocular (Depth Anything)</td><td>No métrico: ±1-2 mm</td><td>Solo apoyo: segmentación y coherencia</td></tr>
+  <tr><td>Clasificador del TWI</td><td>Entrenado solo con sintéticos</td><td>Peso 0,25: mandan las reglas</td></tr>
+  <tr><td>Casos sin simular</td><td>Paredes de surco inclinadas, dibujos en zig-zag, goma brillante, surcos muy estrechos</td><td>No evaluado</td></tr>
+</table>
+
+<h3>Qué haríamos con datos reales (y cuesta poco)</h3>
+<p class="small">Con <b>20-30 neumáticos</b> de un taller o un desguace, al menos 5 de ellos por debajo de 2 mm, fotografiados en los 6 TWI con ambiente + linterna izquierda + linterna derecha y medidos con un profundímetro digital, saldrían <b>unos 600 recortes de TWI y unos 1.000 puntos medidos</b>. Con eso: (1) calibrar <i>f</i> y publicar un <b>MAE real</b>; (2) subir el peso del clasificador del TWI; (3) entrenar la corrección de <code>calib/</code>, que solo se activa si mejora el MAE. <b>Material: un profundímetro de unos 10 € y una tarde en un taller.</b> Las herramientas de captura y etiquetado ya están hechas.</p>
+
+<p class="foot">Rodi Vision · módulo <code>analisis_stade</code> · HackEPS 2026. Fuentes de cada cifra: <code>notebooks/03_desgaste_banda.ipynb</code>, <code>04_sombra_twi.ipynb</code>, <code>05_silueta_clasica.ipynb</code>, <code>reports/twi_state_metrics.json</code>, <code>src/analisis_stade/fusion.py</code>.</p>
+</div>
+
+</body>
+</html>
