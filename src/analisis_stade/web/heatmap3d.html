@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rodi · desgaste 3D</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<style>
+  body { margin:0; font:14px system-ui, sans-serif; }
+  #bar { padding:8px 12px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  #plot { width:100vw; height:calc(100vh - 48px); }
+  .z { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="bar"><b>Profundidad del dibujo (mm)</b><span id="zones" class="z"></span></div>
+<div id="plot"></div>
+<script>
+// Uso: heatmap3d.html?src=/data/results/<photo_id>/heatmap3d.json   o   ?photo_id=<id>
+const q = new URLSearchParams(location.search);
+const src = q.get('src') || `/data/results/${q.get('photo_id')}/heatmap3d.json`;
+fetch(src).then(r => r.json()).then(d => {
+  const z = d.depth_by_zone || {};
+  document.getElementById('zones').textContent =
+    `A ${z.zone_a ?? '–'} · centro ${z.center ?? '–'} · B ${z.zone_b ?? '–'} mm`;
+  Plotly.newPlot('plot', [{
+    type: 'surface', x: d.x, y: d.y, z: d.z, colorscale: d.colorscale, cmin: 0, cmax: d.thresholds_mm.nuevo,
+    colorbar: { title: 'mm', tickvals: [0, 1.6, 2.2, 4, 8] },
+    contours: { z: { show: true, start: 1.6, end: 4, size: 1.2, color: '#222' } },
+  }], {
+    margin: { l: 0, r: 0, t: 0, b: 0 },
+    scene: { xaxis: { title: 'ancho (A → B)' }, yaxis: { title: 'banda (lejos → cerca)' },
+             zaxis: { title: 'mm', range: [0, 9] }, aspectratio: { x: 1, y: 2, z: 0.5 } },
+  }, { responsive: true });
+}).catch(e => document.getElementById('zones').textContent = 'No se puede cargar ' + src + ': ' + e);
+</script>
+</body>
+</html>

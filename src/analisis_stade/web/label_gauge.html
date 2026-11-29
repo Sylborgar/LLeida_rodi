@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rodi · etiquetado con profundímetro</title>
+<style>
+  :root { --bg:#f6f6f4; --fg:#1d1d1b; --mut:#6b6b66; --acc:#0b6bcb; --ok:#1a7f37; --err:#b42318; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+  header { padding:12px 16px; border-bottom:1px solid #ddd; background:#fff; display:flex; gap:12px; flex-wrap:wrap; align-items:end; }
+  label { display:flex; flex-direction:column; font-size:12px; color:var(--mut); gap:2px; }
+  input, button, select { font:inherit; padding:6px 8px; border:1px solid #ccc; border-radius:6px; }
+  button { background:var(--acc); color:#fff; border:0; cursor:pointer; }
+  button.sec { background:#e8e8e4; color:var(--fg); }
+  main { display:grid; grid-template-columns: minmax(0,1fr) 340px; gap:16px; padding:16px; }
+  #wrap { position:relative; background:#222; border-radius:8px; overflow:auto; max-height:85vh; }
+  canvas { display:block; max-width:100%; cursor:crosshair; }
+  aside { background:#fff; border-radius:8px; padding:12px; border:1px solid #e4e4e0; }
+  table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric: tabular-nums; }
+  td, th { padding:4px; border-bottom:1px solid #eee; text-align:left; }
+  .pending { background:#fff7e0; padding:8px; border-radius:6px; margin:8px 0; }
+  .msg { font-size:13px; color:var(--mut); min-height:1.4em; }
+  .msg.err { color:var(--err); } .msg.ok { color:var(--ok); }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <label>photo_id <input id="pid" size="38" placeholder="uuid de la foto tread"></label>
+  <label>o subir foto <input id="file" type="file" accept="image/*"></label>
+  <label>tire_id <input id="tire" size="8" placeholder="R1"></label>
+  <label>medido por <input id="who" size="8"></label>
+  <button id="load">Cargar</button>
+  <a id="export" href="/api/gauge/export.csv"><button class="sec" type="button">Exportar CSV</button></a>
+</header>
+<main>
+  <div id="wrap"><canvas id="cv" width="10" height="10"></canvas></div>
+  <aside>
+    <div class="msg" id="msg">Carga una foto. Toca un punto de un surco y escribe la lectura del profundímetro.</div>
+    <div class="pending" id="pending" hidden>
+      Surco <b id="pg"></b> · <span id="pz"></span> · (<span id="pxy"></span>)<br>
+      <label>mm del profundímetro <input id="mm" type="number" step="0.1" min="0" max="15" inputmode="decimal"></label>
+      <button id="save">Guardar</button> <button class="sec" id="cancel">Cancelar</button>
+    </div>
+    <p style="font-size:12px;color:var(--mut)">Protocolo: por rueda, girar hasta cada uno de los 6 TWI, foto con la máscara,
+      y medir cada surco en 2-3 filas marcadas con tiza.</p>
+    <table><thead><tr><th>surco</th><th>zona</th><th>x,y</th><th>mm</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  </aside>
+</main>
+<script>
+const API = (window.RODI_API || '/api');
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+let img = null, grooves = [], points = [], pending = null;
+const COL = { zone_a: '#e040fb', center: '#00c853', zone_b: '#ff9100' };
+
+function msg(t, cls='') { const m = $('msg'); m.textContent = t; m.className = 'msg ' + cls; }
+
+async function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function ensureAnalysis(pid) {
+  let r = await fetch(`${API}/tread/${pid}/grid`);
+  if (r.ok) return r.json();
+  msg('Analizando la foto (≈5-15 s)…');
+  await fetch(`${API}/tread/${pid}/analyze`, { method: 'POST' });
+  for (let i = 0; i < 60; i++) {
+    await sleep(2000);
+    r = await fetch(`${API}/tread/${pid}/grid`);
+    if (r.ok) return r.json();
+    const s = await fetch(`${API}/tread/${pid}`); if (s.ok) { const j = await s.json(); if (j.method === 'error') throw new Error(j.reason); }
+  }
+  throw new Error('el análisis tarda demasiado');
+}
+
+async function load() {
+  try {
+    let pid = $('pid').value.trim();
+    const f = $('file').files[0];
+    if (!pid && f) {
+      const fd = new FormData(); fd.append('file', f);
+      const r = await fetch(`${API}/tread/upload`, { method: 'POST', body: fd });
+      if (!r.ok) throw new Error('subida fallida');
+      pid = (await r.json()).photo_id; $('pid').value = pid;
+    }
+    if (!pid) return msg('Falta photo_id o foto', 'err');
+    const grid = await ensureAnalysis(pid);
+    grooves = grid.grooves_px || [];
+    img = new Image();
+    img.onload = () => { cv.width = img.naturalWidth; cv.height = img.naturalHeight; draw();
+      msg(`${grooves.length} surcos detectados. Toca un surco.`, 'ok'); };
+    img.src = `${API}/tread/${pid}/image`;
+  } catch (e) { msg(e.message, 'err'); }
+}
+
+function draw() {
+  if (!img) return;
+  ctx.drawImage(img, 0, 0);
+  const lw = Math.max(2, cv.width / 400);
+  for (const g of grooves) {
+    ctx.strokeStyle = COL[g.zone] || '#fff'; ctx.lineWidth = lw; ctx.beginPath();
+    g.polyline_px.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+    const [x0, y0] = g.polyline_px[g.polyline_px.length - 1];
+    ctx.fillStyle = '#000a'; ctx.fillRect(x0 - 14, y0 - 30, 28, 24);
+    ctx.fillStyle = '#fff'; ctx.font = `${12 * lw / 2 + 8}px system-ui`; ctx.fillText(g.idx, x0 - 6, y0 - 12);
+  }
+  for (const p of points.concat(pending ? [pending] : [])) {
+    ctx.fillStyle = p === pending ? '#ffeb3b' : '#00e5ff';
+    ctx.beginPath(); ctx.arc(p.px_x, p.px_y, lw * 3, 0, 7); ctx.fill();
+    if (p.depth_gauge_mm != null) { ctx.fillStyle = '#fff'; ctx.fillText(p.depth_gauge_mm.toFixed(1), p.px_x + 10, p.px_y); }
+  }
+}
+
+function nearestGroove(x, y) {
+  let best = null, bd = 1e9;
+  for (const g of grooves) for (const [gx, gy] of g.polyline_px) {
+    const d = Math.hypot(gx - x, gy - y); if (d < bd) { bd = d; best = g; }
+  }
+  return best;
+}
+
+cv.addEventListener('click', ev => {
+  if (!img) return;
+  const r = cv.getBoundingClientRect();
+  const x = Math.round((ev.clientX - r.left) * cv.width / r.width), y = Math.round((ev.clientY - r.top) * cv.height / r.height);
+  const g = nearestGroove(x, y);
+  pending = { photo_id: $('pid').value.trim(), tire_id: $('tire').value.trim(), measured_by: $('who').value.trim() || null,
+              groove_idx: g ? g.idx : null, zone: g ? g.zone : null, px_x: x, px_y: y };
+  $('pg').textContent = pending.groove_idx; $('pz').textContent = pending.zone; $('pxy').textContent = `${x}, ${y}`;
+  $('pending').hidden = false; $('mm').value = ''; $('mm').focus(); draw();
+});
+
+async function save() {
+  const v = parseFloat($('mm').value.replace(',', '.'));
+  if (!pending || !isFinite(v)) return msg('Escribe los mm', 'err');
+  if (!pending.tire_id) return msg('Falta tire_id', 'err');
+  pending.depth_gauge_mm = v;
+  const r = await fetch(`${API}/gauge`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pending) });
+  if (!r.ok) return msg('Error guardando: ' + (await r.text()), 'err');
+  const j = await r.json();
+  points.push(pending); pending = null; $('pending').hidden = true; draw(); renderRows();
+  msg(`Guardado (${j.stored_in}). ${points.length} puntos en esta sesión.`, 'ok');
+}
+
+function renderRows() {
+  $('rows').innerHTML = points.map((p, i) =>
+    `<tr><td>${p.groove_idx}</td><td>${p.zone}</td><td>${p.px_x},${p.px_y}</td><td>${p.depth_gauge_mm.toFixed(1)}</td><td></td></tr>`).join('');
+}
+
+$('load').onclick = load; $('save').onclick = save;
+$('cancel').onclick = () => { pending = null; $('pending').hidden = true; draw(); };
+$('mm').addEventListener('keydown', e => { if (e.key === 'Enter') save(); });
+const q = new URLSearchParams(location.search); if (q.get('photo_id')) { $('pid').value = q.get('photo_id'); load(); }
+</script>
+</body>
+</html>

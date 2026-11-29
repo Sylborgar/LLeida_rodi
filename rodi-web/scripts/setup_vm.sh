@@ -49,6 +49,10 @@ cd "$API_DIR"
 python3 -m venv .venv
 .venv/bin/pip install -q --upgrade pip
 .venv/bin/pip install -q -e . httpx
+# Daños de carrocería (vídeo 360°): YOLO en CPU + pesos (~85 MB en models/damage/, una vez)
+.venv/bin/pip install -q --index-url https://download.pytorch.org/whl/cpu torch
+.venv/bin/pip install -q -e ".[damage]"
+.venv/bin/python scripts/download_damage_weights.py || echo "AVISO: no se pudieron bajar los pesos de daños (el resto funciona)"
 
 # Parche del cliente Gemini (cliente nuevo por llamada + v1beta)
 cp "$REPO_DIR/patches/api/gemini.py" src/read_flanc/gemini.py
@@ -61,7 +65,7 @@ else
   echo "AVISO: edita $API_DIR/.env y pon GEMINI_API_KEY=... (la lectura IA no funciona sin ella)"
 fi
 chown www-data:www-data .env && chmod 640 .env
-mkdir -p data && chown -R www-data:www-data data && chmod -R 775 data
+mkdir -p data models && chown -R www-data:www-data data models && chmod -R 775 data
 
 banner "5/8 Servicio systemd (rodi-api)"
 cp "$REPO_DIR/systemd/rodi-api.service" /etc/systemd/system/rodi-api.service

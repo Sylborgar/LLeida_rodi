@@ -1,0 +1,22 @@
+# /etc/systemd/system/rodi-analysis.service
+# sudo systemctl daemon-reload && sudo systemctl enable --now rodi-analysis
+[Unit]
+Description=Rodi Vision - analisis de la banda (FastAPI/uvicorn)
+After=network.target mysql.service
+
+[Service]
+Type=simple
+User=rodi
+Group=www-data
+WorkingDirectory=/opt/rodi/LLeida_rodi
+EnvironmentFile=/etc/rodi/.env
+Environment=RODI_DATA_DIR=/srv/rodi/data
+Environment=HF_HOME=/srv/rodi/hf-cache
+Environment=OMP_NUM_THREADS=4
+ExecStart=/opt/rodi/venv/bin/uvicorn src.analisis_stade.api:app --host 127.0.0.1 --port 8000 --workers 1
+Restart=on-failure
+RestartSec=5
+# un solo worker: el modelo se carga una vez y los análisis van en serie (CPU)
+
+[Install]
+WantedBy=multi-user.target

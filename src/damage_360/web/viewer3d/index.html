@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rodi Vision · Danys 360°</title>
+<link rel="stylesheet" href="viewer.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }
+</script>
+</head>
+<body>
+<div id="app">
+  <main id="stage">
+    <canvas id="c"></canvas>
+    <div id="legend"></div>
+    <div id="hint">Arrossega per girar · pessiga per fer zoom · toca un número</div>
+  </main>
+  <aside id="side">
+    <header>
+      <h1>Rodi Vision <span>· danys 360°</span></h1>
+      <div class="row">
+        <select id="sessions" aria-label="Sessió"></select>
+        <label class="btn" id="uploadBtn">Pujar vídeo<input id="file" type="file" accept="video/*" capture="environment" hidden></label>
+      </div>
+      <div id="status"></div>
+    </header>
+    <section>
+      <h2>Fitxa d'entrada</h2>
+      <ol id="list"></ol>
+      <div id="warnings"></div>
+    </section>
+  </aside>
+  <div id="detail" hidden>
+    <button id="close" aria-label="Tancar">×</button>
+    <div class="imgs"><img id="dImg" alt=""><img id="dZoom" alt=""></div>
+    <div class="info">
+      <h3 id="dTitle"></h3>
+      <dl>
+        <dt>Peça</dt><dd id="dPart"></dd>
+        <dt>Tipus</dt><dd id="dClass"></dd>
+        <dt>Confiança</dt><dd id="dConf"></dd>
+        <dt>Fotogrames</dt><dd id="dFrames"></dd>
+        <dt>Al vídeo</dt><dd id="dTime"></dd>
+      </dl>
+      <p id="dNote"></p>
+    </div>
+  </div>
+</div>
+<script type="module" src="viewer.js"></script>
+</body>
+</html>

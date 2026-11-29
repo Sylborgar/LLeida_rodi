@@ -17,6 +17,9 @@ Lectura de la rueda (Gemini Flash, cuando ya están las fotos medida + dot [+ ru
   PUT  /capturas/{captura}/ruedas/{posicion}/lectura   {"valores": {"dot": "DOT ..."}} -> el técnico confirma o corrige
   GET  /confianza/umbrales                               -> umbrales y colores de alta / media / baja
 
+Daños en vídeo 360° (api/damage.py): POST /damage/analyze, GET /damage/sessions, GET /damage/{id},
+  visor 3D en /damage/viewer/
+
 Detrás de Apache: ProxyPass /api/ http://127.0.0.1:8000/  y arrancar con  --root-path /api
 CORS solo hace falta si la web NO se sirve desde el mismo dominio: CORS_ORIGINS=https://a,https://b
 """
@@ -43,6 +46,11 @@ app = FastAPI(title="Rodi · lectura de flanco")
 if origenes := [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]:
     app.add_middleware(CORSMiddleware, allow_origins=origenes, allow_methods=["*"], allow_headers=["*"])
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+# Daños en vídeo 360° (/damage/..., visor 3D en /damage/viewer/). Ver api/damage.py.
+from api.damage import install as _install_damage  # noqa: E402
+
+_install_damage(app)
 
 
 def _validar(captura: str, posicion: str) -> None:

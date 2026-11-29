@@ -1,0 +1,7 @@
+{
+  "file": "car.glb",
+  "_comment": "coche.glb (web_utils): una sola malla, frontal +Z, derecha -X. rotation_y_deg lo gira a la convención del visor (frontal +X, derecha +Z). split: umbrales de glb_parts.js",
+  "rotation_y_deg": 90,
+  "length_m": 4.4,
+  "split": { "front": "+z", "right": "-x" }
+}

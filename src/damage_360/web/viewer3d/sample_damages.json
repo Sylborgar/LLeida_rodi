@@ -1,0 +1,250 @@
+{
+  "session": "sample_elisenda",
+  "video": "elisenda.mp4",
+  "created_at": "2026-11-29T02:44:56",
+  "models": {
+    "damage": "damage_segmentation.pt",
+    "parts": "carparts_seg.pt",
+    "car": "yolo26n-seg.pt"
+  },
+  "damages": [
+    {
+      "id": 1,
+      "class": "dent",
+      "label_ca": "Cop",
+      "part": "left_quarter_panel",
+      "part_ca": "Aleta posterior esquerra",
+      "side": "left",
+      "confidence": 0.745,
+      "n_frames": 3,
+      "azimuth_deg": 218.8,
+      "bbox_uv": [
+        0.183,
+        0.544
+      ],
+      "best_frame": "sample/dmg_001.jpg",
+      "frames": [
+        465,
+        480,
+        510
+      ],
+      "zoom_frame": "sample/dmg_001_zoom.jpg",
+      "time_s": [
+        15.5,
+        17.0
+      ],
+      "mean_conf": 0.606,
+      "score": 0.645,
+      "color": "#e4572e",
+      "meshes": [
+        "Quarter_RL"
+      ],
+      "assign": "overlap",
+      "relabeled_from": [],
+      "label_es": "Golpe",
+      "part_es": "Aleta trasera izquierda"
+    },
+    {
+      "id": 2,
+      "class": "crack",
+      "label_ca": "Esquerda",
+      "part": "back_bumper",
+      "part_ca": "Para-xocs posterior",
+      "side": "back",
+      "confidence": 0.578,
+      "n_frames": 2,
+      "azimuth_deg": 223.4,
+      "bbox_uv": [
+        0.694,
+        0.707
+      ],
+      "best_frame": "sample/dmg_002.jpg",
+      "frames": [
+        465,
+        480
+      ],
+      "zoom_frame": "sample/dmg_002_zoom.jpg",
+      "time_s": [
+        15.5,
+        16.0
+      ],
+      "mean_conf": 0.499,
+      "score": 0.409,
+      "color": "#a23b72",
+      "meshes": [
+        "Bumper_R"
+      ],
+      "assign": "overlap",
+      "relabeled_from": [],
+      "label_es": "Grieta",
+      "part_es": "Paragolpes trasero"
+    },
+    {
+      "id": 3,
+      "class": "crack",
+      "label_ca": "Esquerda",
+      "part": "trunk",
+      "part_ca": "Porta del maleter",
+      "side": "back",
+      "confidence": 0.892,
+      "n_frames": 2,
+      "azimuth_deg": 162.5,
+      "bbox_uv": [
+        0.137,
+        0.801
+      ],
+      "best_frame": "sample/dmg_003.jpg",
+      "frames": [
+        765,
+        780
+      ],
+      "zoom_frame": "sample/dmg_003_zoom.jpg",
+      "time_s": [
+        25.5,
+        26.0
+      ],
+      "mean_conf": 0.861,
+      "score": 0.631,
+      "color": "#a23b72",
+      "meshes": [
+        "Trunk"
+      ],
+      "assign": "overlap",
+      "relabeled_from": [],
+      "label_es": "Grieta",
+      "part_es": "Portón / maletero"
+    },
+    {
+      "id": 4,
+      "class": "crack",
+      "label_ca": "Esquerda",
+      "part": "right_quarter_panel",
+      "part_ca": "Aleta posterior dreta",
+      "side": "right",
+      "confidence": 0.894,
+      "n_frames": 2,
+      "azimuth_deg": 157.8,
+      "bbox_uv": [
+        0.852,
+        0.729
+      ],
+      "best_frame": "sample/dmg_004.jpg",
+      "frames": [
+        780,
+        795
+      ],
+      "zoom_frame": "sample/dmg_004_zoom.jpg",
+      "time_s": [
+        26.0,
+        26.5
+      ],
+      "mean_conf": 0.653,
+      "score": 0.632,
+      "color": "#a23b72",
+      "meshes": [
+        "Quarter_RR"
+      ],
+      "assign": "overlap",
+      "relabeled_from": [],
+      "label_es": "Grieta",
+      "part_es": "Aleta trasera derecha"
+    },
+    {
+      "id": 5,
+      "class": "scratch",
+      "label_ca": "Ratllada",
+      "part": "back_right_wheel",
+      "part_ca": "Roda posterior dreta",
+      "side": "right",
+      "confidence": 0.694,
+      "n_frames": 3,
+      "azimuth_deg": 114.2,
+      "bbox_uv": [
+        0.307,
+        0.848
+      ],
+      "best_frame": "sample/dmg_005.jpg",
+      "frames": [
+        870,
+        885,
+        900
+      ],
+      "zoom_frame": "sample/dmg_005_zoom.jpg",
+      "time_s": [
+        29.0,
+        30.0
+      ],
+      "mean_conf": 0.55,
+      "score": 0.601,
+      "color": "#f2b705",
+      "meshes": [
+        "Wheel_RR"
+      ],
+      "assign": "overlap",
+      "relabeled_from": [
+        "lamp_broken"
+      ],
+      "label_es": "Rayada",
+      "part_es": "Rueda trasera derecha"
+    },
+    {
+      "id": 6,
+      "class": "scratch",
+      "label_ca": "Ratllada",
+      "part": "front_right_wheel",
+      "part_ca": "Roda davantera dreta",
+      "side": "right",
+      "confidence": 0.624,
+      "n_frames": 2,
+      "azimuth_deg": 38.4,
+      "bbox_uv": [
+        0.525,
+        0.8
+      ],
+      "best_frame": "sample/dmg_006.jpg",
+      "frames": [
+        1590,
+        1605
+      ],
+      "zoom_frame": "sample/dmg_006_zoom.jpg",
+      "time_s": [
+        53.0,
+        53.5
+      ],
+      "mean_conf": 0.618,
+      "score": 0.441,
+      "color": "#f2b705",
+      "meshes": [
+        "Wheel_FR"
+      ],
+      "assign": "overlap",
+      "relabeled_from": [
+        "lamp_broken"
+      ],
+      "label_es": "Rayada",
+      "part_es": "Rueda delantera derecha"
+    }
+  ],
+  "warnings": [],
+  "views": {},
+  "meta": {
+    "fps": 29.976736457294784,
+    "n_frames": 1804,
+    "duration_s": 60.18,
+    "sampled": 121,
+    "blur_threshold": 869.8,
+    "kept": 110,
+    "frame_wh": [
+      464,
+      832
+    ],
+    "direction": "ccw",
+    "raw_detections": 48,
+    "dropped": 51,
+    "azimuth_source": "parts",
+    "processing_s": 124.2,
+    "scales": [
+      896
+    ]
+  }
+}

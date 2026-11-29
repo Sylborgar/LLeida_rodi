@@ -152,6 +152,15 @@ if (!is_null($conn) && $id > 0) {
         $numFotosCoche = (int)$stmt->get_result()->fetch_assoc()['total'];
         $stmt->close();
 
+        // Estado de la carrocería: análisis del vídeo 360° en la API (sesión = código del expediente)
+        $dmgStatus = api_leer("http://127.0.0.1:8000/damage/" . rawurlencode($capturaExp) . "/status", $codS);
+        $dmgEstado = ($codS === 200 && is_array($dmgStatus)) ? ($dmgStatus['status'] ?? 'none') : 'sin_api';
+        $danos = null;
+        if ($dmgEstado === 'done') {
+            $danos = api_leer("http://127.0.0.1:8000/damage/" . rawurlencode($capturaExp), $codD);
+            if ($codD !== 200 || !is_array($danos)) { $danos = null; $dmgEstado = 'error'; }
+        }
+
         $stmt = $conn->prepare('SELECT COUNT(*) AS total FROM informe WHERE id_expediente = ?');
         $stmt->bind_param('i', $id);
         $stmt->execute();
@@ -180,7 +189,7 @@ $codigo = $exp ? 'EXP-' . sprintf('%04d', $exp['id']) : '';
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fira+Sans+Condensed:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-    <link rel="stylesheet" href="assets/css/estilo.css?v=7">
+    <link rel="stylesheet" href="assets/css/estilo.css?v=8">
 </head>
 <body>
 
@@ -293,9 +302,148 @@ $codigo = $exp ? 'EXP-' . sprintf('%04d', $exp['id']) : '';
         <?php endif; ?>
     </div>
 
-    <!-- ================== FOTOS: COCHE ENTERO ================== -->
-    <h2 class="seccion-titulo">Fotos del coche entero (<?= $numFotosCoche ?>)</h2>
+    <!-- ================== CARROCERÍA: VÍDEO 360° + MODELO 3D ================== -->
+    <?php
+    $dmgUrl = '/api/damage/results/' . rawurlencode($capturaExp) . '/';
+    $nivelConf = function (float $c): string { return $c >= 0.75 ? 'alta' : ($c >= 0.5 ? 'media' : 'baja'); };
+    $mmss = function ($t): string { $t = (int)$t; return intdiv($t, 60) . ':' . sprintf('%02d', $t % 60); };
+    ?>
+    <h2 class="seccion-titulo">Estado de la carrocería (vídeo 360°)</h2>
+    <div class="tarjeta carroceria" id="carroceria" data-estado="<?= htmlspecialchars($dmgEstado) ?>">
+        <?php if ($dmgEstado === 'done' && $danos): $lista = $danos['damages'] ?? []; ?>
+            <p class="lectura-cabecera">
+                <strong><i class="fa-solid fa-car-burst" style="color:var(--amarillo)"></i>
+                    <?= count($lista) ?> <?= count($lista) === 1 ? 'daño detectado' : 'daños detectados' ?></strong>
+                <span class="carroceria-meta">vídeo <?= htmlspecialchars($danos['video'] ?? '') ?></span>
+            </p>
+            <iframe class="carroceria-3d" id="visor3d" title="Modelo 3D del coche con los daños"
+                    src="/api/damage/viewer/?session=<?= rawurlencode($capturaExp) ?>&embed=1&lang=es" loading="lazy"></iframe>
+            <?php if (empty($lista)): ?>
+                <p class="carroceria-vacio"><i class="fa-solid fa-circle-check" style="color:var(--verde-ok)"></i>
+                    No se han detectado daños con suficiente confianza. Revisa el coche a simple vista antes de firmar.</p>
+            <?php else: ?>
+                <ol class="danos-lista">
+                    <?php foreach ($lista as $d): $n = $nivelConf((float)$d['confidence']); ?>
+                    <li class="dano-fila" data-id="<?= (int)$d['id'] ?>" tabindex="0">
+                        <span class="dano-num" style="background:<?= htmlspecialchars($d['color'] ?? '#e5484d') ?>"><?= (int)$d['id'] ?></span>
+                        <img class="dano-foto" src="<?= htmlspecialchars($dmgUrl . ($d['zoom_frame'] ?? $d['best_frame'])) ?>" alt="" loading="lazy">
+                        <span class="dano-texto">
+                            <strong><?= htmlspecialchars($d['label_es'] ?? $d['label_ca']) ?></strong>
+                            · <?= htmlspecialchars($d['part_es'] ?? $d['part_ca']) ?>
+                            <small>en el vídeo <?= $mmss($d['time_s'][0] ?? 0) ?> · <?= (int)$d['n_frames'] ?> fotogramas</small>
+                        </span>
+                        <span class="dano-conf <?= $n ?>"><?= round($d['confidence'] * 100) ?>%</span>
+                    </li>
+                    <?php endforeach; ?>
+                </ol>
+            <?php endif; ?>
+            <?php foreach ($danos['warnings'] ?? [] as $w): ?>
+                <p class="carroceria-aviso"><i class="fa-solid fa-triangle-exclamation"></i> <?= htmlspecialchars($w) ?></p>
+            <?php endforeach; ?>
+        <?php elseif ($dmgEstado === 'processing'): ?>
+            <p class="carroceria-progreso"><span class="spinner-mini"></span>
+                Analizando el vídeo… <strong id="dmgPct"><?= round(($dmgStatus['progress'] ?? 0) * 100) ?>%</strong></p>
+            <div class="barra"><div id="dmgBarra" style="width:<?= round(($dmgStatus['progress'] ?? 0) * 100) ?>%"></div></div>
+            <p class="carroceria-meta">Tarda 1-3 minutos. Esta página se actualizará sola.</p>
+        <?php elseif ($dmgEstado === 'sin_api'): ?>
+            <p class="carroceria-vacio"><i class="fa-solid fa-plug-circle-xmark" style="color:var(--rojo-error)"></i>
+                Sin conexión con el servicio de análisis.</p>
+        <?php else: ?>
+            <?php if ($dmgEstado === 'error'): ?>
+                <p class="carroceria-aviso"><i class="fa-solid fa-triangle-exclamation"></i>
+                    No se pudo analizar el último vídeo<?= !empty($dmgStatus['error']) ? ': ' . htmlspecialchars($dmgStatus['error']) : '' ?>. Prueba con otro.</p>
+            <?php endif; ?>
+            <div class="carroceria-guia">
+                <i class="fa-solid fa-person-walking-arrow-loop-left vacio-icono"></i>
+                <p>Graba <strong>una vuelta completa</strong> al coche, sin cortes (30-60 s).<br>
+                   A 1-2 m, a la altura de la cintura y despacio. La IA marca golpes, rayadas y grietas en el modelo 3D.</p>
+            </div>
+        <?php endif; ?>
+        <p id="dmgMsg" class="carroceria-meta" hidden></p>
+        <?php if ($dmgEstado !== 'processing' && $dmgEstado !== 'sin_api'): ?>
+        <div class="foto-acciones">
+            <label class="<?= $dmgEstado === 'done' ? 'boton-secundario' : 'boton-principal' ?> boton-video">
+                <i class="fa-solid fa-video"></i> <?= $dmgEstado === 'done' ? 'Repetir vídeo 360°' : 'Grabar / subir vídeo 360°' ?>
+                <input type="file" id="video360" accept="video/*" capture="environment" hidden>
+            </label>
+        </div>
+        <?php endif; ?>
+    </div>
+
+    <script>
+    // ---------- Vídeo 360°: subir, seguir el análisis y enlazar la lista con el visor 3D ----------
+    (function () {
+        const SES = <?= json_encode($capturaExp) ?>;
+        const caja = document.getElementById("carroceria");
+        const msg = document.getElementById("dmgMsg");
+        const MAX_MB = 500;
+
+        async function seguir() {   // consulta el estado hasta que acabe y recarga
+            for (;;) {
+                await new Promise(ok => setTimeout(ok, 3000));
+                let st;
+                try { st = await (await fetch("/api/damage/" + encodeURIComponent(SES) + "/status")).json(); }
+                catch (e) { continue; }
+                const pct = Math.round((st.progress || 0) * 100);
+                const p = document.getElementById("dmgPct"), b = document.getElementById("dmgBarra");
+                if (p) p.textContent = pct + "%";
+                if (b) b.style.width = pct + "%";
+                if (msg && !p) { msg.hidden = false; msg.textContent = "Analizando el vídeo… " + pct + "%"; }
+                if (st.status !== "processing") { location.reload(); return; }
+            }
+        }
+
+        const input = document.getElementById("video360");
+        if (input) input.addEventListener("change", async function () {
+            const f = input.files[0];
+            if (!f) return;
+            if (f.size > MAX_MB * 1024 * 1024) { alert("El vídeo pesa más de " + MAX_MB + " MB. Grábalo más corto (30-60 s)."); return; }
+            const etiqueta = input.closest("label");
+            etiqueta.classList.add("cargando");
+            msg.hidden = false;
+            msg.textContent = "Subiendo vídeo (" + Math.round(f.size / 1048576) + " MB)…";
+            const fd = new FormData();
+            fd.append("video", f);
+            fd.append("session", SES);
+            try {
+                const r = await fetch("/api/damage/analyze", { method: "POST", body: fd });
+                if (!r.ok) {
+                    const b = await r.json().catch(() => ({}));
+                    throw new Error(b.detail || (r.status === 413 ? "vídeo demasiado grande" : "HTTP " + r.status));
+                }
+                msg.textContent = "Vídeo subido. Analizando…";
+                seguir();
+            } catch (e) {
+                msg.textContent = "Error: " + e.message;
+                etiqueta.classList.remove("cargando");
+                input.value = "";
+            }
+        });
+
+        if (caja.dataset.estado === "processing") seguir();
+
+        // Lista <-> visor 3D
+        const visor = document.getElementById("visor3d");
+        document.querySelectorAll(".dano-fila").forEach(function (li) {
+            function elegir() {
+                visor.contentWindow.postMessage({ type: "rodi-damage-select", id: Number(li.dataset.id) }, location.origin);
+                visor.scrollIntoView({ behavior: "smooth", block: "center" });
+            }
+            li.addEventListener("click", elegir);
+            li.addEventListener("keydown", function (e) { if (e.key === "Enter") elegir(); });
+        });
+        window.addEventListener("message", function (e) {
+            if (e.origin !== location.origin || !e.data || e.data.type !== "rodi-damage-select") return;
+            document.querySelectorAll(".dano-fila").forEach(function (li) {
+                li.classList.toggle("sel", Number(li.dataset.id) === e.data.id);
+            });
+        });
+    })();
+    </script>
+
     <?php if (!empty($galeria)): ?>
+    <!-- ================== FOTOS REGISTRADAS ================== -->
+    <h2 class="seccion-titulo">Fotos del expediente (<?= count($galeria) ?>)</h2>
         <div class="galeria-fotos">
             <?php foreach ($galeria as $g):
                 $urlFoto = '/fotos-api/' . preg_replace('#^data/wheels/info/#', '', $g['ruta_imagen']);
@@ -307,19 +455,6 @@ $codigo = $exp ? 'EXP-' . sprintf('%04d', $exp['id']) : '';
             <?php endforeach; ?>
         </div>
     <?php endif; ?>
-    <?php if ($numFotosCoche === 0): ?>
-        <div class="vacio">
-            <i class="fa-solid fa-car-side vacio-icono"></i>
-            Aún no hay fotos del vehículo completo.<br>
-            Aquí se detectarán los daños exteriores (vuelta de 360°).
-        </div>
-    <?php endif; ?>
-    <div class="foto-acciones">
-        <button type="button" class="boton-secundario" disabled
-                title="Disponible próximamente">
-            <i class="fa-solid fa-camera"></i> Añadir fotos del coche
-        </button>
-    </div>
 
     <!-- ================== ANÁLISIS DE LOS NEUMÁTICOS ================== -->
     <h2 class="seccion-titulo">Análisis de los neumáticos</h2>

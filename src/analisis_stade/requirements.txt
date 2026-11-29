@@ -1,0 +1,21 @@
+# pip install -r src/analisis_stade/requirements.txt
+--extra-index-url https://download.pytorch.org/whl/cpu
+fastapi
+uvicorn
+python-multipart
+pymysql
+sqlalchemy
+opencv-python-headless
+torch
+transformers
+scipy
+scikit-learn
+xgboost
+inference-sdk
+numpy
+pillow
+python-dotenv
+joblib
+pandas
+matplotlib
+pytest

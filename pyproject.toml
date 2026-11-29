@@ -16,7 +16,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-notebook = ["jupyterlab", "ipykernel", "matplotlib", "pandas"]
+notebook = ["jupyterlab", "ipykernel", "matplotlib", "pandas", "plotly"]
+damage = ["ultralytics>=8.4", "huggingface_hub", "torch"]
+stade = ["torch", "transformers", "scipy", "scikit-learn", "inference-sdk", "pymysql", "sqlalchemy", "joblib"]
 
 [build-system]
 requires = ["setuptools>=61"]

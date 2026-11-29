@@ -1,0 +1,204 @@
+{
+ "PART_TO_MESH": {
+  "front_bumper": [
+   "Bumper_F"
+  ],
+  "back_bumper": [
+   "Bumper_R"
+  ],
+  "grille": [
+   "Grille"
+  ],
+  "hood": [
+   "Hood"
+  ],
+  "roof": [
+   "Roof"
+  ],
+  "trunk": [
+   "Trunk"
+  ],
+  "windshield": [
+   "Windshield"
+  ],
+  "back_windshield": [
+   "Rear_Window"
+  ],
+  "license_plate": [
+   "Plate_F",
+   "Plate_R"
+  ],
+  "front_left_door": [
+   "Door_FL"
+  ],
+  "front_right_door": [
+   "Door_FR"
+  ],
+  "back_left_door": [
+   "Door_RL"
+  ],
+  "back_right_door": [
+   "Door_RR"
+  ],
+  "front_left_window": [
+   "Window_FL"
+  ],
+  "front_right_window": [
+   "Window_FR"
+  ],
+  "back_left_window": [
+   "Window_RL"
+  ],
+  "back_right_window": [
+   "Window_RR"
+  ],
+  "front_left_wheel": [
+   "Wheel_FL"
+  ],
+  "front_right_wheel": [
+   "Wheel_FR"
+  ],
+  "back_left_wheel": [
+   "Wheel_RL"
+  ],
+  "back_right_wheel": [
+   "Wheel_RR"
+  ],
+  "left_fender": [
+   "Fender_FL"
+  ],
+  "right_fender": [
+   "Fender_FR"
+  ],
+  "left_quarter_panel": [
+   "Quarter_RL"
+  ],
+  "right_quarter_panel": [
+   "Quarter_RR"
+  ],
+  "left_rocker_panel": [
+   "Rocker_L"
+  ],
+  "right_rocker_panel": [
+   "Rocker_R"
+  ],
+  "left_headlight": [
+   "Headlight_L"
+  ],
+  "right_headlight": [
+   "Headlight_R"
+  ],
+  "left_tail_light": [
+   "Taillight_L"
+  ],
+  "right_tail_light": [
+   "Taillight_R"
+  ],
+  "left_mirror": [
+   "Mirror_L"
+  ],
+  "right_mirror": [
+   "Mirror_R"
+  ],
+  "side_panel": [],
+  "unknown": []
+ },
+ "PART_CA": {
+  "front_bumper": "Para-xocs davanter",
+  "back_bumper": "Para-xocs posterior",
+  "grille": "Calandra",
+  "hood": "Capó",
+  "roof": "Sostre",
+  "trunk": "Porta del maleter",
+  "windshield": "Parabrisa",
+  "back_windshield": "Lluna posterior",
+  "license_plate": "Matrícula",
+  "front_left_door": "Porta davantera esquerra",
+  "front_right_door": "Porta davantera dreta",
+  "back_left_door": "Porta posterior esquerra",
+  "back_right_door": "Porta posterior dreta",
+  "front_left_window": "Vidre davanter esquerre",
+  "front_right_window": "Vidre davanter dret",
+  "back_left_window": "Vidre posterior esquerre",
+  "back_right_window": "Vidre posterior dret",
+  "front_left_wheel": "Roda davantera esquerra",
+  "front_right_wheel": "Roda davantera dreta",
+  "back_left_wheel": "Roda posterior esquerra",
+  "back_right_wheel": "Roda posterior dreta",
+  "left_fender": "Aleta davantera esquerra",
+  "right_fender": "Aleta davantera dreta",
+  "left_quarter_panel": "Aleta posterior esquerra",
+  "right_quarter_panel": "Aleta posterior dreta",
+  "left_rocker_panel": "Estrep esquerre",
+  "right_rocker_panel": "Estrep dret",
+  "left_headlight": "Far esquerre",
+  "right_headlight": "Far dret",
+  "left_tail_light": "Pilot posterior esquerre",
+  "right_tail_light": "Pilot posterior dret",
+  "left_mirror": "Retrovisor esquerre",
+  "right_mirror": "Retrovisor dret",
+  "side_panel": "Lateral",
+  "unknown": "Carrosseria"
+ },
+ "PART_ES": {
+  "front_bumper": "Paragolpes delantero",
+  "back_bumper": "Paragolpes trasero",
+  "grille": "Calandra",
+  "hood": "Capó",
+  "roof": "Techo",
+  "trunk": "Portón / maletero",
+  "windshield": "Parabrisas",
+  "back_windshield": "Luna trasera",
+  "license_plate": "Matrícula",
+  "front_left_door": "Puerta delantera izquierda",
+  "front_right_door": "Puerta delantera derecha",
+  "back_left_door": "Puerta trasera izquierda",
+  "back_right_door": "Puerta trasera derecha",
+  "front_left_window": "Ventanilla delantera izquierda",
+  "front_right_window": "Ventanilla delantera derecha",
+  "back_left_window": "Ventanilla trasera izquierda",
+  "back_right_window": "Ventanilla trasera derecha",
+  "front_left_wheel": "Rueda delantera izquierda",
+  "front_right_wheel": "Rueda delantera derecha",
+  "back_left_wheel": "Rueda trasera izquierda",
+  "back_right_wheel": "Rueda trasera derecha",
+  "left_fender": "Aleta delantera izquierda",
+  "right_fender": "Aleta delantera derecha",
+  "left_quarter_panel": "Aleta trasera izquierda",
+  "right_quarter_panel": "Aleta trasera derecha",
+  "left_rocker_panel": "Estribo izquierdo",
+  "right_rocker_panel": "Estribo derecho",
+  "left_headlight": "Faro izquierdo",
+  "right_headlight": "Faro derecho",
+  "left_tail_light": "Piloto trasero izquierdo",
+  "right_tail_light": "Piloto trasero derecho",
+  "left_mirror": "Retrovisor izquierdo",
+  "right_mirror": "Retrovisor derecho",
+  "side_panel": "Lateral",
+  "unknown": "Carrocería"
+ },
+ "CLASS_CA": {
+  "scratch": "Ratllada",
+  "dent": "Cop",
+  "crack": "Esquerda",
+  "glass_shatter": "Vidre trencat",
+  "lamp_broken": "Far trencat",
+  "tire_flat": "Roda punxada"
+ },
+ "CLASS_ES": {
+  "scratch": "Rayada",
+  "dent": "Golpe",
+  "crack": "Grieta",
+  "glass_shatter": "Cristal roto",
+  "lamp_broken": "Faro roto",
+  "tire_flat": "Rueda pinchada"
+ },
+ "CLASS_COLOR": {
+  "scratch": "#f2b705",
+  "dent": "#e4572e",
+  "crack": "#a23b72",
+  "glass_shatter": "#2e86ab",
+  "lamp_broken": "#7b2cbf",
+  "tire_flat": "#3d3d3d"
+ }
+}

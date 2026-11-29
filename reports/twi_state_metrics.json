@@ -1,0 +1,40 @@
+{
+ "n_synth": 311,
+ "n_real": 0,
+ "classes": [
+  "a_ras",
+  "casi",
+  "visible",
+  "hundido"
+ ],
+ "eval": "GroupKFold sint\u00e9ticos (optimista: no hay datos reales)",
+ "accuracy": 0.8488745980707395,
+ "off_by_2plus": 0.00964630225080386,
+ "confusion": [
+  [
+   10,
+   6,
+   2,
+   1
+  ],
+  [
+   8,
+   11,
+   10,
+   0
+  ],
+  [
+   0,
+   11,
+   64,
+   3
+  ],
+  [
+   0,
+   0,
+   6,
+   179
+  ]
+ ],
+ "w_model": 0.25
+}

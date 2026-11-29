@@ -13,3 +13,8 @@ __pycache__/
 *.egg-info/
 .ipynb_checkpoints/
 .venv/
+
+# Pesos de modelos (scripts/download_damage_weights.py)
+/models/
+# Fotos de muestra del visor 3D (coches de clientes, matrículas): solo en local
+/src/damage_360/web/viewer3d/sample/

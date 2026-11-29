@@ -63,3 +63,40 @@ la web (`rodi_api`, creada en el login). Sin esa cookie → 403.
 
 `FL` (delantera izq.) · `FR` (delantera der.) · `RL` (trasera izq.) · `RR` (trasera der.).
 No se usan `BL`/`BR`.
+
+## Carrocería: vídeo 360° y modelo 3D
+
+El recepcionista graba una vuelta al coche y la sube desde el expediente. La API detecta los daños (YOLO en CPU, sin Gemini), los asigna a una pieza y los muestra en el modelo 3D (`web_utils/coche.glb`). La sesión de daños usa **el código del expediente** (`EXP-0003`).
+
+| Método y ruta | Cuerpo | Respuesta | Uso |
+|---|---|---|---|
+| `POST /api/damage/analyze` | multipart `video` + `session=EXP-0003` | `{session_id, status:"processing"}` al momento. 400 sesión inválida, 409 ya analizando, 415 no es vídeo | Botón «Grabar / subir vídeo 360°». El análisis va **en segundo plano** (1-3 min), así que el proxy no corta a los 120 s |
+| `GET /api/damage/{sesion}/status` | — | `{status: none\|processing\|done\|error, progress 0-1, n_damages?, error?}` | Polling cada 3 s mientras `processing` |
+| `GET /api/damage/{sesion}` | — | `damages.json` (ver abajo). 404 si no hay análisis | Lista de daños en `expediente.php` (server-side) |
+| `GET /api/damage/viewer/?session=EXP-0003&embed=1&lang=es` | — | Visor 3D (three.js en local, sin CDN) | `<iframe>` en el expediente |
+| `GET /api/damage/results/{sesion}/crops/dmg_001.jpg` | — | Vista general con elipse numerada (`_zoom.jpg` = ampliación) | Miniaturas y **fotos del informe PDF** |
+| `GET /api/damage/sessions` | — | `[{session_id, video, created_at, n_damages}]` | Solo para la demo |
+
+`damages.json` (resumen; un elemento por daño ya agrupado entre fotogramas):
+
+```json
+{
+  "session": "EXP-0003", "video": "EXP-0003.mp4",
+  "damages": [{
+    "id": 1, "class": "dent", "label_es": "Golpe", "label_ca": "Cop",
+    "part": "right_quarter_panel", "part_es": "Aleta trasera derecha", "side": "right",
+    "confidence": 0.89, "n_frames": 3, "time_s": [25.5, 26.0],
+    "best_frame": "crops/dmg_001.jpg", "zoom_frame": "crops/dmg_001_zoom.jpg", "color": "#e4572e"
+  }],
+  "views": {"front": "crops/view_front.jpg", "right": "...", "back": "...", "left": "..."},
+  "warnings": []
+}
+```
+
+El nivel del semáforo en la web es `alta` si confidence ≥ 0,75, `media` si ≥ 0,5 y `baja` en el resto.
+
+**Visor incrustado ↔ página**: al tocar un daño de la lista, la página manda `iframe.contentWindow.postMessage({type:"rodi-damage-select", id}, origin)`. Al tocar un marcador en el 3D, el visor responde con el mismo mensaje para resaltar la fila.
+
+**Apache**: `LimitRequestBody` sube a 500 MB **solo** en `<Location "/api/damage/analyze">`; el resto sigue en 20 MB. **systemd**: `YOLO_CONFIG_DIR` apunta a `data/.ultralytics` (www-data no tiene HOME). **Instalación**: `setup_vm.sh` instala `.[damage]` (torch CPU + ultralytics) y baja los pesos con `scripts/download_damage_weights.py` (~85 MB, una vez).
+
+**MySQL**: de momento no se guarda nada. Para el informe hay que copiar `damages[]` a una tabla (`id_expediente, num, clase, pieza, confianza, foto`) al generarlo, igual que se hace con las ruedas.
