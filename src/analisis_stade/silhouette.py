@@ -45,7 +45,7 @@ class SilParams:
     chroma_max: float = 5.5           # croma Lab máxima de la goma (negra/gris neutro)
     min_format_score: float = 0.7     # rueda de pie y frontal: ancho regular de arriba abajo
     edge_sys_px: float = 0.5          # incertidumbre sistemática de la definición del borde (px)
-    min_groove_px: float = 9.0        # muesca más estrecha (px) → la borrosidad la hace menos profunda
+    min_groove_px: float = 4.0        # muesca más estrecha (px) → la borrosidad la hace menos profunda
     width_rows: tuple = (0.10, 0.25)  # filas (fracción de H bajo el borde) donde se mide el ancho
     crop_above_frac: float = 0.06     # recorte: por encima del borde (fracción del ancho de la rueda)
     crop_below_frac: float = 0.08     # recorte: por debajo del borde
@@ -54,7 +54,7 @@ class SilParams:
     min_depth_px: float = 1.0         # en px de la imagen original
     crown_drop_frac: float = 0.06     # la corona acaba donde el borde baja más que esto (× ancho)
     min_groove_gap_mm: float = 18.0   # dos muescas más cercanas son la misma ranura (labio del nervio)
-    groove_width_mm: tuple = (3.5, 20.0)   # ancho de la muesca a media altura
+    groove_width_mm: tuple = (2.0, 20.0)   # ancho de la muesca a media altura
     central_frac: float = 0.75        # zona legal: 3/4 centrales de la banda
 
 
@@ -79,10 +79,19 @@ def _locate(img: np.ndarray, p: SilParams) -> tuple[int, int, int, int]:
     H, W = img.shape[:2]
     gray = cv2.GaussianBlur(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), (0, 0), 3).astype(np.float32)
     xc = W // 2
+    lab = cv2.cvtColor(cv2.GaussianBlur(img, (0, 0), 5), cv2.COLOR_BGR2LAB).astype(np.float32)
+    chroma = median_filter(np.hypot(lab[..., 1] - 128, lab[..., 2] - 128), size=(1, 9))
     band = gray[: int(0.7 * H), xc - W // 12: xc + W // 12]
     prof = band.mean(axis=1)
+    cprof = chroma[: int(0.7 * H), xc - W // 12: xc + W // 12].mean(axis=1)
     step = 6
     jump = prof[:-step] - prof[step:]                # positivo = se oscurece al bajar
+    # borde superior: caida de luminancia Y de croma al bajar (fondo claro -> goma
+    # oscura, o fondo cromatico -> goma neutra; cubre muebles rojos, ventanas, etc.)
+    def _zrow(a):
+        return (a - a.mean()) / (a.std() + 1e-9)
+
+    jump = _zrow(prof[:-step] - prof[step:]) + _zrow(cprof[:-step] - cprof[step:])
     y_top = int(np.argmax(jump)) + step // 2
 
     lab = cv2.cvtColor(cv2.GaussianBlur(img, (0, 0), 5), cv2.COLOR_BGR2LAB).astype(np.float32)
@@ -194,15 +203,21 @@ def _binary_mask_and_edge(cg: np.ndarray, y_guess: int, up: int):
     g = cv2.GaussianBlur(cg.astype(np.float32), (0, 0), 0.8 * up)
     bg = median_filter(np.median(g[: max(4, y_guess - 4 * up)], axis=0), size=15 * up)
     fg = median_filter(np.percentile(g[min(h - 4, y_guess + 6 * up):], 25, axis=0), size=15 * up)
-    mask, edge, local = _mask_edge_pass(g, (bg + fg) / 2, bg, up)
+    # sentido del contraste por columna: la goma puede ser mas oscura (fondo claro)
+    # o mas clara (fondo oscuro: mueble rojo, estanteria) que lo que hay encima.
+    sgn = np.where(bg >= fg, 1.0, -1.0)
+    gs = g * sgn[None, :]
+    bg = bg * sgn
+    fg = fg * sgn
+    mask, edge, local = _mask_edge_pass(gs, (bg + fg) / 2, bg, up)
 
     e = np.where(np.isfinite(edge), edge, np.nanmedian(edge))
     e = median_filter(e, size=15 * up).astype(int)            # borde sin muescas (aprox.)
-    fg2 = np.array([np.median(g[min(h - 2, e[x] + 2 * up): min(h - 1, e[x] + 8 * up) + 1, x])
+    fg2 = np.array([np.median(gs[min(h - 2, e[x] + 2 * up): min(h - 1, e[x] + 8 * up) + 1, x])
                     for x in range(w)])
     fg2 = median_filter(fg2, size=15 * up)
-    mask, edge, local = _mask_edge_pass(g, (bg + fg2) / 2, bg, up)
-    return mask, _refine_gradient(g, edge, up), local
+    mask, edge, local = _mask_edge_pass(gs, (bg + fg2) / 2, bg, up)
+    return mask, _refine_gradient(gs, edge, up), local
 
 
 def _refine_gradient(g: np.ndarray, edge: np.ndarray, up: int, win: float = 1.5) -> np.ndarray:
